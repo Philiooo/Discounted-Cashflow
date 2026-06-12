@@ -488,7 +488,7 @@ Aus den Rohdaten werden alle für das Modell notwendigen Kennzahlen abgeleitet. 
 | Invested Capital (t-1) | $$\text{BV Equity}_{t-1} + \text{Debt}_{t-1} - \text{Cash}_{t-1}$$ | Eingesetztes Kapital des Vorjahres als ROC-Basis |  
 | After-Tax EBIT | $$\text{EBIT} \cdot (1 - \text{Steuersatz})$$ | Operatives Ergebnis nach Steuern; schuldenfreie Sicht |  
 | ROC | $$\frac{\text{After-Tax EBIT}}{\text{Invested Capital}_{t-1}}$$ | Kapitalrendite; Effizienz des eingesetzten Kapitals |  
-| Netto-Reinvestition | $$\text{CapEx} - \text{D&A} + \Delta \text{Working Capital}$$ | Tatsächlich gebundenes Kapital für künftiges Wachstum |  
+| Netto-Reinvestition | $$\text{CapEx} - \text{D/A} + \Delta \text{Working Capital}$$ | Tatsächlich gebundenes Kapital für künftiges Wachstum |  
 | Reinvestitionsrate | $$\frac{\text{Reinvestition}}{\text{After-Tax EBIT}}$$ | Anteil des Gewinns, der reinvestiert wird |  
 | FCFF (Basisjahr) | $$\text{After-Tax EBIT} \cdot (1 - \text{Reinvestitionsrate})$$ | Freier Cashflow; Ausgangswert der Projektion |  
 | Fundamentales Wachstum g | $$\text{Reinvestitionsrate} \cdot \text{ROC}$$ | Nachhaltiges Wachstum als Ankerpunkt |  
@@ -506,6 +506,519 @@ Aus den Rohdaten werden alle für das Modell notwendigen Kennzahlen abgeleitet. 
 | Cost of Equity_stable | $$\text{Risk-Free Rate} + \beta_{\text{stable}} \cdot ERP \; (\beta=1{,}0)$$ | Eigenkapitalkosten der stabilen Phase |  
 | WACC_stable | $$\text{EK-Quote} \cdot \text{Cost of Equity} + \text{FK-Quote} \cdot \text{Cost of Debt}$$ | WACC der stabilen Phase |  
 | Nicht-operatives Vermögen | $$\text{Cash} + \text{Short-Term Investments} + \text{Long-Term Investments}$$ | Später zum Equity Value addiert |  
+
+#### 5.1.3 Cashflows über den Prognose Zeitraum projiziert  
+Die Projektion erstreckt sich über einen expliziten Prognosezeitraum von zehn Jahren. Wachstumsrate und Reinvestitionsrate konvergieren dabei linear von ihren historischen Ausgangswerten auf die stabilen Endwerte. Damodaran empfiehlt einen expliziten Prognosehorizont von zehn Jahren als Standardannahme, da jenseits dieses Zeitraums Prognosen zu unsicher werden und der Terminal Value die Bewertung zunehmend dominiert. Für Unternehmen in frühen Wachstumsphasen kann ein längerer Hori-zont von bis zu 15 Jahren angemessen sein, um die Konvergenz zur stabilen Phase realistisch abzubilden; im vorliegenden Modell wird einheitlich ein Zehnjahreszeitraum verwendet (vgl. Damodaran, The Little Book of Valuation, 2024). Für jedes Prognosejahr t (t = 1 bis 10) werden die folgenden Größen berechnet:  
+
+| Größe | Formel |  
+|------|--------|  
+| Revenue_t | $$\text{Revenue}_{t-1} \cdot (1 + g_t)$$ |  
+| EBIT_t | $$\text{Revenue}_t \cdot \text{operative Marge (konstant)}$$ |  
+| After-Tax EBIT_t | $$\text{EBIT}_t \cdot (1 - \text{Steuersatz})$$ |  
+| Reinvestitionsrate_t | Linear konvergierend: $$\text{Reinvestitionsrate}_{Basis} \rightarrow \text{Reinvestitionsrate}_{stable}$$ |  
+| Reinvestition_t | $$\text{AfterTax EBIT}_t \cdot \text{Reinvestitionsrate}_t$$ |  
+| FCFF_t | $$\text{AfterTax EBIT}_t \cdot (1 - \text{Reinvestitionsrate}_t)$$ |  
+| Diskontfaktor_t | $$ (1 + \text{WACC})^t $$ |  
+| PV(FCFF_t) | $$ \frac{\text{FCFF}_t}{(1 + \text{WACC})^t} $$ |  
+
+Wachstumsrate und Reinvestitionsrate werden linear interpoliert: Im ersten Jahr starten sie beim historischen Ausgangswert, im zehnten Jahr haben sie den stabilen Zielwert erreicht. Formal erfolgt diese Konvergenz über eine lineare Interpolation zwischen dem historischen Ausgangswert (Start) und dem stabilen Zielwert (Ziel). Für jedes Prognosejahr t (t = 1 … 10) gilt:  
+
+$$ Wert_t  = Start + (Ziel - Start) ×(t/10) $$ 
+
+Im Jahr t = 10 entspricht der Wert damit exakt dem stabilen Zielwert, während er in den Zwischenjahren gleichmäßig anwächst. Diese Konvergenz wird sowohl auf die Reinvestitionsrate als auch auf die Wachstumsrate angewendet und bildet die schrittweise Reifung des Unternehmens ab, ohne einen abrupten Sprung in die stabile Phase zu unterstellen. Beispielhaft konvergiert die Reinvestitionsrate von Apple von ihrem Ausgangswert (−6,04 %) linear auf den stabilen Zielwert (14,95 %); im fünften Prognosejahr ergibt sich so ein Zwischenwert von 4,46 % (siehe Tabelle 7.3).
+Die Diskontierung erfolgt im Modell mit ganzzahligem Periodenindex t, das heißt unter der Annahme, dass die Cashflows jeweils am Jahresende anfallen (Diskontfaktor (1 + WACC) ^t). Auf die in der Praxis ebenfalls gebräuchliche Jahresmitten-Annahme (mid-year convention), bei der Cashflows in der Periodenmitte angesetzt und entsprechend mit t − 0,5 diskontiert werden, wird bewusst verzichtet. Sie würde den Unternehmenswert geringfügig erhöhen, erschwert jedoch die Nachvollziehbarkeit und ist für den hier verfolgten regelbasierten Vergleichsansatz nicht erforderlich; die Jahresend-Konvention stellt die konservativere und transparentere Variante dar.  
+
+
+#### 5.1.4	Terminal Value Berechnung  
+Nach dem expliziten Prognosezeitraum wird der Unternehmenswert als ewige Rente zusammengefasst. Grundlage ist der FCFF des elften Jahres, der auf Basis der stabilen Kennzahlen fortgeschrieben wird. Als Diskontierungssatz dient der WACC der stabilen Phase, da ein reifes Unternehmen ein anderes Risikoprofil aufweist als in der Wachstumsphase.  
+
+| Größe | Formel |  
+|------|--------|  
+| FCFFₙ₊₁ | $$\text{AfterTax EBIT}_{n+1} \cdot (1 - \text{Reinvestment Rate}_{stable})$$ |  
+| After-Tax EBITₙ₊₁ | $$\text{AfterTax EBIT}_n \cdot (1 + g_{stable})$$ |  
+| Terminal Value (TV) | $$\frac{\text{FCFF}_{n+1}}{\text{WACC}_{stable} - g_{stable}}$$ |  
+| PV (Terminal Value) | $$\frac{\text{Terminal Value}}{(1 + \text{WACC})^{10}}$$ |  
+
+#### 5.1.5	Enterprise Value und fairen Aktienkurs  
+Aus den diskontierten Cashflows und dem Barwert des Terminal Value ergibt sich der Enterprise Value. Durch Addition der nicht-operativen Vermögenswerte und Abzug der Schulden folgt der Equity Value. Geteilt durch die Anzahl der ausstehenden Aktien ergibt sich der faire Aktienkurs, der mit dem aktuellen Marktpreis verglichen wird.  
+
+| Schritt | Formel |  
+|--------|--------|  
+| Summe PV (FCFF) J1–J10 | $$\sum_{t=1}^{10} \text{PV(FCFF}_t)$$ |  
+| + PV (Terminal Value) | $$\frac{\text{Terminal Value}}{(1 + \text{WACC})^{10}}$$ |  
+| = Enterprise Value (EV) | $$\sum \text{PV(FCFF)} + \text{PV(TV)}$$ |  
+| + Nicht-operative Vermögen | $$\text{Cash} + \text{kurzfristige + langfristige Wertpapiere}$$ |  
+| − Total Debt | $$\text{Gesamte verzinsliche Verbindlichkeiten}$$ |  
+| = Equity Value | $$EV + \text{Nicht-operatives Vermögen} - \text{Debt}$$ |   
+| ÷ Diluted Shares | $$\frac{\text{Equity Value}}{\text{verwässerte Aktienanzahl}}$$ |  
+| = Fairer Wert je Aktie | $$\frac{\text{Equity Value}}{\text{verwässerte Aktienanzahl}}$$ |  
+| Vergleich | Fairer Wert vs. aktueller Marktpreis → Unter-/Überbewertung |  
+
+<br>
+
+### 5.2	Bewertung von Finanzunternehmen (FCFE)  
+Ergibt die Klassifikation, dass es sich um ein Finanzunternehmen handelt (Sector = Financial), greift der zuvor beschriebene FCFF-Ansatz nicht. Bei Banken, Versicherern und Finanzdienstleistern sind Zinsen keine Finanzierungs-, sondern operative Größen, und zentrale Treiber wie Reinvestition, investiertes Kapital und WACC lassen sich nicht sinnvoll abgrenzen. Damodaran empfiehlt für diese Unternehmen einen eigenkapitalbasierten Ansatz: Statt des FCFF wird der Free Cashflow to Equity (FCFE) ermittelt und mit den Cost of Equity nicht dem WACC diskontiert; das Ergebnis ist unmittelbar der Equity Value, ohne den Umweg über den Enterprise Value. Die folgenden Abschnitte zeigen den hierfür erforderlichen Rechenweg. Damit verfügt das Modell über zwei spezifizierte Bewertungspfade: Die Klassifikation steuert, ob ein Unternehmen über den FCFF- oder den FCFE-Pfad bewertet wird (siehe Kapitel 6). Der FCFE-Pfad ist im vor-liegenden WI-Projekt vollständig konzipiert; ein vollständiges Rechenbeispiel folgt in Kapitel 8. Die technische Implementierung, einschließlich der Anbindung der für eine präzise Bankbewertung nötigen Datenquellen, da zentrale regulatorische Kapitalgrößen über die FMP-API nur eingeschränkt verfügbar sind, erfolgt im nachfolgenden Pra-xisprojekt.  
+
+#### 5.2.1	Rohdaten erheben  
+Die FCFE-Bewertung benötigt einen reduzierten Rohdatensatz: Anstelle von EBIT, CapEx, D&A und Working Capital sind Net Income, Buchwert-Eigenkapital und Dividenden die zentralen Eingabegrößen. Beta, risikofreier Zins, ERP, Aktienanzahl und Aktienkurs werden identisch wie im FCFF-Pfad bezogen.  
+
+| Kennzahl | Verwendung |  
+|----------|------------|  
+| Net Income (t und t-1) | FCFE-Ausgangsgröße; Basis für ROE |  
+| Total Stockholders Equity (t und t-1) | Equity Reinvestment; ROE-Berechnung |  
+| Dividends Paid | Payout Ratio (DDM-Alternative); Vorzeichen umkehren |  
+| Beta (levered) | Cost of Equity (CAPM) – identisch mit FCFF-Pfad |  
+| RiskFree Rate | CAPM; g_stable-Deckelung; FMP gibt % → /100 |  
+| Equity Risk Premium (ERP) | CAPM – identisch mit FCFF-Pfad |  
+| Diluted Shares | Wert je Aktie |  
+| Aktienkurs | Marktpreisvergleich |  
+
+#### 5.2.2 Kennzahlen berechnen  
+Aus den Rohdaten werden alle FCFE-spezifischen Kennzahlen abgeleitet. ROE ersetzt ROC, Equity Reinvestment ersetzt die Netto-Reinvestition, und der FCFE ersetzt den FCFF als Ausgangswert der Projektion. Der einzige Diskontsatz ist der Cost of Equity – der WACC entfällt vollständig.  
+
+| Kennzahl | Formel | Bedeutung |  
+|----------|--------|-----------|  
+| Return on Equity (ROE) | (Net Income_t) / (BV Equity_(t-1)) | Eigenkapitalrendite; ersetzt ROC im FCFF-Modell |  
+| Equity Reinvestment | BV Equity_t − BV Equity_(t-1) | Einbehaltenes Kapital; ersetzt Netto-Reinvestition |  
+| Equity Reinvestment Rate | (Equity Reinvestment) / (Net Income_t) | Einbehaltungsquote; ersetzt Reinvestitionsrate |  
+| FCFE (Basisjahr) | Net Income_t − Equity Reinvestment | Freier Cashflow an Eigenkapitalgeber; ersetzt FCFF |  
+| Fund. Wachstum g | Equity Reinvestment Rate × ROE | Nachhaltiges Wachstum (analog g = RR × ROC) |  
+| Payout Ratio | (Dividends Paid) / (Net Income_t) | Ausschüttungsquote (DDM-Alternative) |  
+| Cost of Equity r_E | RiskFree Rate + β × ERP | Diskontierungssatz – ersetzt WACC vollständig |  
+| g_stable | MIN(RiskFree Rate; g_fundamental) | Ewige Wachstumsrate; gedeckelt durch risikofreien Zins |  
+| ROE_stable | MIN(ROE; RiskFree Rate_stable + 5%) | Normalisierte Eigenkapitalrendite der stabilen Phase |  
+| Equity Reinvestment Rate_stable | g_stable / ROE_stable | Stabile Einbehaltungsquote |  
+| Cost of Equity_stable | RiskFree Rate + β_stable × ERP (β → 1,0) | Eigenkapitalkosten der stabilen Phase |  
+
+### 5.2.3	Cashflow über den Prognosezeitraum  
+Analog zum FCFF-Pfad erstreckt sich die Projektion über einen expliziten Prognosezeitraum von zehn Jahren. Net Income wird mit dem fundamentalen Wachstum g fortgeschrieben, die Equity Reinvestment Rate konvergiert linear auf ihren stabilen Ziel-wert. Diskontiert wird mit dem Cost of Equity r_E, nicht mit dem WACC.  
+
+| Größe | Formel |  
+|-------|--------|  
+| Net Income_t | Net Income_(t-1) × (1 + g_t) |  
+| Equity Reinvestment Rate_t | linear interpoliert von RR_start auf RR_stable |  
+| Equity Reinvestment_t | Net Income_t × Equity Reinvestment Rate_t |  
+| FCFE_t | Net Income_t − Equity Reinvestment_t |  
+| Diskontfaktor_t | 1 / (1 + Cost of Equity)^t |  
+| PV(FCFE_t) | FCFE_t × Diskontfaktor_t |  
+
+### 5.2.4 Terminal Value Berechnung (FCFE)  
+Nach dem expliziten Prognosezeitraum wird der Restwert als ewige Rente auf Eigenkapitalebene bestimmt. Grundlage ist der FCFE des elften Jahres, fortgeschrieben mit den stabilen Kennzahlen und diskontiert mit dem Cost of Equity der stabilen Phase.  
+
+| Größe | Formel |  
+|-------|--------|  
+| FCFE_n+1 | Net Income_n × (1 + g_stable) × (1 - Equity Reinvestment Rate_stable) |  
+| Terminal Value (TV) | FCFE_(n+1) / (Cost of Equity_stable - g_stable) |  
+| PV (Terminal Value) | Terminal Value / (1 + Cost of Equity_stable)^10 |  
+
+### 5.2.5 Ableitung des fairen Aktienwertes  
+Die Ableitung des fairen Wertes folgt derselben zweiphasigen Logik wie im FCFF-Pfad (Wachstumsphase plus Terminal Value), diskontiert jedoch durchgängig mit dem Cost of Equity. Entscheidend ist, dass der Equity Value direkt resultiert – es gibt keinen Enterprise Value und keinen anschließenden Debt-Abzug.  
+
+| Schritt | Formel |  
+|--------|--------|  
+| Summe PV(FCFE) J1–J10 | ∑ (FCFE_t) / (1 + Cost of Equity)^t |  
+| + PV (Terminal Value) | ((FCFE_(n+1)) / (Cost of Equity_stable - g_stable)) / (1 + Cost of Equity_stable)^10 |  
+| = Equity Value | Direkt – kein Enterprise Value, kein Debt-Abzug |  
+| ÷ Diluted Shares | Equity Value / Verwässerte Aktienanzahl |   
+| = Fairer Wert je Aktie | Vergleich mit Marktpreis → unter-/überbewertet |  
+
+<br> 
+
+## 6 Unternehmensanalyse und Datenbasis  
+Das in Kapitel 7 beschriebene Bewertungsmodell steht und fällt mit der Qualität seiner Eingabedaten. Dieses Kapitel beschreibt daher, wie die benötigten Finanzdaten bezogen, strukturiert, gespeichert und verarbeitet werden. Es legt damit die technische Grundlage für die automatisierte Umsetzung des Modells. Der Nutzer gibt lediglich ein Börsen-Kürzel (sogenanntes Ticker-Symbol, z. B. AAPL für Apple) ein, woraufhin alle benötigten Rohdaten automatisch geladen, alle Kennzahlen berechnet und eine vollständige DCF-Bewertung durchgeführt wird.
+Dabei stehen drei Prinzipien im Vordergrund: Aktualität der Datenbasis durch einen strukturierten Aktualisierungsmechanismus, Konsistenz der Datenstrukturen durch eine klare Trennung von Rohdaten und berechneten Kennzahlen sowie Reproduzierbarkeit aller Berechnungsschritte durch die Historisierung von Analyseergebnissen.
+Als Beispielunternehmen für die Bewertung wurde Apple Inc. (AAPL) gewählt. Die Wahl begründet sich in mehreren Faktoren: Apple ist eines der bekanntesten und meistanalysierten Unternehmen weltweit, verfügt über eine vollständige und konsistente Datenlage über viele Geschäftsjahre und wird von FMP lückenlos abgedeckt. Als reifes, pro-fitables Unternehmen mit stabilen Cashflows entspricht Apple dem Unternehmenstyp "Mature Company" nach Damodarans Klassifikation – also genau dem Typ, für den der FCFF-basierte DCF-Ansatz am unmittelbarsten anwendbar ist. Darüber hinaus ermöglicht der Vergleich des berechneten fairen Werts mit dem tatsächlichen Marktpreis eine gut nachvollziehbare Einschätzung der Modellergebnisse. Apple dient damit als Referenzbeispiel zur Illustration der Methodik – das Modell ist grundsätzlich auf jedes börsennotierte Unternehmen anwendbar, das die Klassifikationskriterien erfüllt.
+Investment Story: Apple
+Nach Damodaran basiert jede Bewertung auf einer konsistenten Investment Story. Für Apple lässt sie sich wie folgt zusammenfassen: Apple ist kein reines Hardware-Unternehmen mehr, sondern ein Plattform-Konzern, dessen Wert zunehmend durch das Services-Segment getrieben wird. Die Services-Umsätze (App Store, iCloud, Apple Pay) wachsen jährlich zweistellig bei Bruttomargen von über 70 %, deutlich höher als das Hardware-Geschäft. Das Ergebnis ist ein Unternehmen mit moderatem Umsatz-wachstum (ca. 2 % in FY2024), aber einem Free Cashflow to Firm von rund 99 Mrd. USD, hoher Kundenbindung durch das geschlossene Ökosystem und geringer Kon-junkturabhängigkeit. Diese Story ist konsistent mit der Einordnung als Mature Company und einem FCFF-basierten Bewertungsmodell.
+Wie in Kapitel 2 angekündigt, wird der berechnete DCF-Wert abschließend anhand ausgewählter Marktmultiplikatoren plausibilisiert. Ziel ist nicht eine alternative Bewertung, sondern eine Einordnung: Ist das DCF-Ergebnis mit dem konsistent, was der Markt für vergleichbare Unternehmen zahlt? Die nachfolgende Tabelle zeigt das rele-vante Multiple für Apple im Vergleich zu ausgewählten Peers aus dem LargeCap-Technologiesegment (FY2024):  
+
+| Unternehmen | KGV (P/E) | EV/EBITDA | EV/Sales | EBIT-Marge |  
+|-------------|----------|-----------|----------|-------------|  
+| Apple (AAPL) | 33,4x | 25,3x | 8,1x | 31,5 % |  
+| Microsoft (MSFT) | 35,7x | 27,1x | 13,2x | 44,6 % |  
+| Alphabet (GOOGL) | 23,5x | 16,8x | 6,1x | 32,3 % |  
+| Sektor-Median (Tech) | ∼28x | ∼22x | ∼7x | ∼28 % |  
+
+Apples KGV von 33,4x liegt leicht oberhalb des Sektormedian und nah an Microsoft, was den Premiumcharakter des Unternehmens widerspiegelt. Das EV/EBITDA von 25,3x liegt über dem Sektorschnitt, ist aber mit Blick auf die hohen Free-Cashflow-Renditen und das Services-Wachstum nachvollziehbar. Der berechnete DCF-Wert von 94,71$ unterschreitet den Marktpreis von 227,79 $ um rund 58%, Apple wird auf Basis der Modellannahmen damit als überbewertet eingestuft. Die Multiples-Einordnung zeigt zugleich, dass Apple gemessen an KGV und EV/EBITDA über dem Sektormedian gehandelt wird, also auch im Marktvergleich vergleichsweise hoch bewertet ist. Die hohe Markterwartung, die sich in diesen Multiples ausdrückt, ist mit den eher konservativen Annahmen des DCF-Modells (insbesondere dem moderaten stabilen Wachstum) nicht vollständig vereinbar. Die Abweichung zwischen DCF-Wert und Marktpreis ist somit kein Widerspruch, sondern verdeutlicht, dass der Markt für Apple ein optimistischeres Zukunftsszenario einpreist, als es das regelbasierte Modell unterstellt (vgl. GuruFocus; Statista).  
+
+### 6.1 Datenbasis  
+Die Durchführung der DCF-Bewertung erfordert verschiedene Datenkategorien, die unterschiedlichen Anforderungen hinsichtlich Aktualität, Granularität und Struktur unterliegen. Im Einzelnen handelt es sich um historische Fundamentaldaten zur Berechnung von Wachstumsraten und Kapitalrenditen, Bilanzpositionen auf Buchwertbasis zur Ermittlung des investierten Kapitals, Kapitalmarktdaten zur Berechnung der Eigenkapitalkosten sowie Cashflow-Daten für die Reinvestitionsberechnung. Hinzu kommen aktuel-le Marktdaten für den Vergleich mit dem berechneten inneren Wert.
+Alle benötigten Daten werden vollständig über die Financial Modeling Prep API (FMP) bezogen, einem Finanzdatenanbieter, der Unternehmenskennzahlen, Bilanzdaten und Marktdaten über standardisierte Schnittstellen (sogenannte API-Endpunkte) im JSON-Format bereitstellt. JSON ist ein weit verbreitetes Datenformat, das strukturierte Infor-mationen als lesbaren Text überträgt und von Python direkt verarbeitet werden kann. Durch die Verwendung einer einheitlichen Datenquelle wird Datenkonsistenz sichergestellt und eine systematische Inkonsistenz zwischen verschiedenen Anbietern vermieden (vgl. Financial Modeling Prep) 
+Die folgende Tabelle gibt einen Überblick über alle verwendeten Datenpunkte, ihre Quelle sowie relevante Hinweise zur Verarbeitung:  
+
+| Name | FMP-Endpunkt | Hinweis |  
+|------|-------------|---------|  
+| Revenue (aktuell) | /stable/custom-discounted-cash-flow? | Letztes Geschäftsjahr |  
+| Revenue (vorjahr) | /stable/custom-discounted-cash-flow? | Vorjahr für Wachstumsrate |  
+| EBIT | /stable/custom-discounted-cash-flow |  |  
+| Interest Expense | /stable/income-statement | Positiv eintragen |  
+| Income Tax Expense | /stable/income-statement |  |  
+| Income Before Tax | /stable/income-statement | Für Steuersatz Berechnung |  
+| Depreciation & Amortisation | /stable/income-statement |  |  
+| CapEx | /stable/cash-flow-statement | Vorzeichen umkehren |  
+| Change Working Capital | /stable/cash-flow-statement | Vorzeichen umkehren |   
+| BV Eigenkapital | stable/balance-sheet-statement-ttm | KEIN Marktwert |  
+| Total Debt | /stable/custom-discounted-cash-flow? | Oder longTermDebt + shortTermDebt |  
+| Cash & Equivalents | /stable/balance-sheet-statement |  |  
+| Market Cap | /stable/search-exchange-variants | Aktueller Marktwert |  
+| Aktueller Aktienkurs | /stable/search-exchange-variants | Für Marktpreisvergleich am Ende |  
+| Beta | /stable/custom-discounted-cash-flow | Equity Beta (levered) |  
+| Anzahl Aktien | /stable/shares-float |  |  
+| Risikofreier Zins | /stable/custom-levered-discounted-cash-flow | FMP gibt % aus → /100 |  
+| Short-Term Investments | /stable/balance-sheet-statement |  |  
+| Long-Term Investments | /stable/balance-sheet-statement |  |   
+| Net Income (t und t-1) | stable/cash-flow-statement |  |  
+| Total Stockholders Equity (t und t-1) | /stable/balance-sheet-statement |  |  
+| Net Dividends Paid | /stable/cash-flow-statement |  |  
+
+### 6.2 Datenmodell  
+
+#### 6.2.1 Anforderung an die Datenbankstrucktur  
+Die Datenstrukturen der verschiedenen Quellen sind heterogen: Marktdaten wie der Aktienkurs ändern sich täglich, während Fundamentaldaten im Quartalstakt veröffent-licht werden. Darüber hinaus können einzelne Kennzahlen je nach Unternehmen und Zeitraum fehlen oder unterschiedlich strukturiert sein.
+Aus diesem Grund wurde eine dokumentenorientierte NoSQL-Datenbank auf Basis von MongoDB gewählt. Eine NoSQL-Datenbank verzichtet auf ein starres tabellarisches Schema und erlaubt es, Datensätze flexibel und unterschiedlich strukturiert zu spei-chern – ähnlich wie eine Sammlung von JSON-Dokumenten statt einer Excel-Tabelle. Dies ist besonders vorteilhaft, weil die Anzahl und Struktur verfügbarer Finanzkennzahlen je nach Unternehmen variieren kann. Eine klassische relationale Datenbank (wie MySQL oder PostgreSQL) würde in diesem Kontext entweder eine aufwändige Normalisierung erfordern oder zu zahlreichen leeren Feldern (NULL-Werten) führen, was die Verarbeitungseffizienz erheblich einschränken würde (vgl. Banker et al., 2016).  
+
+
+#### 6.2.2 Datenbankstruktur und Collections  
+Die Datenbank trägt den Namen dcf_valuation_db und ist in vier logisch getrennte Collections unterteilt. Eine Collection ist das MongoDB-Äquivalent einer Tabelle – eine Sammlung gleichartiger Dokumente. Die Trennung dient der Übersichtlichkeit, erleichtert die gezielte Abfrage einzelner Datenbereiche und reduziert das Risiko ungewollter Inkonsistenzen zwischen Rohdaten und abgeleiteten Kennzahlen. Das Ticker-Symbol dient als gemeinsamer Referenzschlüssel über alle Collections hinweg.  
+
+| Collection | Typ | Inhalt |  
+|------------|-----|--------|  
+| companies | Stammdaten | Ticker, Unternehmensname, Sector, Erstellungsdatum, letztes Update, Jahr |
+| raw_data | Rohdaten (FMP) | Ticker, Revenue_t, Revenue_t-1, EBIT, Interest Expense, Income Tax Expense, Income Before Tax, CapEx, D&A, Δ Working Capital, BV Eigenkapital_t, BV Eigenkapital_t-1, Total Debt_t, Total Debt_t-1, Cash_t, Market Cap, Aktienkurs, Diluted Shares, Beta, Beta_stable, RiskFree Rate, ERP, Long-Term Investment, Short-Term Investments, Net Income_t, Net Income_t-1, Total Stockholders Equity_t, Total Stockholders Equity_t-1, Net Dividends Paid |  
+| computed_inputs | Berechnete Daten | Ticker, Steuersatz, Invested Capital, After-Tax EBIT, ROC, Reinvestition, Reinvestitionsrate, FCFF, g, g_historisch, CAPM, ICR, Default Spread, Cost of Debt, Eigenkapitalquote, Fremdkapitalquote, WACC, g_stable, ROC_stable, Reinvestmentrate_stable, WACC_stable, nicht-op. Vermögen, Unternehmenstyp, Return on Equity, Return on Equity_stable, Equity Reinvestment, Equity Reinvestment Rate, Equity Reinvestment Rate_stable, FCFE, Payout Ratio, Cost of Equity, Cost of Equity_stable |  
+| dcf_results | Analyseergebnisse | Ticker, Unternehmenstyp, Price per Share, Marktpreis, Differenz (absolut/%), Unterbewertung (bool), Investieren (ja/nein), Berechnungszeitpunkt |  
+
+
+##[Bild]
+
+#### 6.2.2.1 Collection: companies  
+Die Collection companies enthält die Stammdaten aller analysierten Unternehmen und bildet das Ausgangsuniversum der Datenbank. Sie beschränkt sich bewusst auf reine Identifikationsmerkmale: das Ticker-Symbol als eindeutiger Identifikator, den vollständigen Unternehmensnamen sowie die Zeitstempel für Erstellung und letzte Aktualisie-rung.
+Klassifikationsmerkmale wie der Unternehmenstyp werden in dieser Collection bewusst nicht gespeichert, da sie erst im Rahmen der Eigenberechnungen in Phase 2 des Verarbeitungsprozesses ermittelt werden. Eine vorzeitige Speicherung würde der konzep-tionellen Trennung von Rohdaten und berechneten Größen widersprechen.  
+
+#### 6.2.2.2	Collection: raw_data  
+Die Collection raw_data enthält ausschließlich Rohdaten, die direkt über die FMP-API bezogen werden. Es werden bewusst keine Eigenberechnungen in dieser Collection gespeichert, um eine klare Trennung zwischen externen Eingabedaten und intern be-rechneten Größen zu gewährleisten. Dies erhöht die Nachvollziehbarkeit und ermög-licht es, Berechnungen bei geänderten Annahmen jederzeit reproduzierbar neu durch-zuführen, ohne erneut auf die externe API zugreifen zu müssen.
+Für die Berechnung historischer Durchschnittswerte werden die letzten fünf Geschäftsjahre herangezogen. Dieser Zeitraum entspricht einem vollständigen Wirtschaftszyklus und ist in der Finanzanalyse als Standardzeitraum für mittelfristige Wachstumsanalysen etabliert. Ein kürzerer Zeitraum wäre anfälliger für kurzfristige Einmaleffekte, ein länge-rer würde strukturelle Veränderungen im Geschäftsmodell verwischen.  
+
+#### 6.2.2.3	Collection: computed_inputs  
+Die Collection computed_inputs enthält alle Kennzahlen, die auf Basis der Rohdaten aus raw_data berechnet werden. Die bewusste Trennung dieser berechneten Größen von den Rohdaten dient mehreren Zwecken: Berechnungen können bei veränderten Annahmen gezielt angepasst werden, ohne die Rohdaten zu berühren. Die Verarbei-tungsgeschwindigkeit bei nachgelagerten DCF-Berechnungen wird erhöht, da keine wiederholte Berechnung erforderlich ist. Außerdem ermöglicht das model_version-Feld eine lückenlose Nachvollziehbarkeit bei Formeländerungen. Die folgende Tabelle zeigt alle in dieser Collection gespeicherten Kennzahlen mit ihren Berechnungsformeln. Sie gliedert sich in drei Abschnitte: FCFF-spezifische Eigenberechnungen, FCFE-spezifische Kennzahlen für Finanzunternehmen sowie den beiden Pfaden gemeinsamen Unternehmenstyp.  
+
+| Kennzahl | Formel |  
+|----------|--------|  
+| Steuersatz | (Tax Expense) / (Income Before Tax) |  
+| Invested Capital | BV_Equity + Debt − Cash |  
+| After-Tax EBIT | EBIT × (1 − Steuersatz) |  
+| Return on Capital | (EBIT × (1 − t)) / Invested Capital |  
+| Netto-Reinvestment | CapEx − D&A + Δ Working Capital |  
+| Reinvestitionsrate | Netto-Reinvestment / AfterTax EBIT |  
+| Wachstum g | Reinvestitionsrate × RoC |  
+| Umsatzwachstum | (Revenue_t − Revenue_(t-1)) / Revenue_(t-1) |  
+| Cost of Equity | RiskFree Rate + β × ERP |  
+| Interest Coverage Ratio | EBIT / Zinsaufwand |  
+| Synthetischer Default Spread | ICR basierte Tabelle nach Damodaran |  
+| Cost of Debt (after-tax) | (RiskFree Rate + Default Spread) × (1 − t) |  
+| Eigenkapitalquote | Market Cap / (Market Cap + Debt) |  
+| Fremdkapitalquote | 1 − Eigenkapitalquote |   
+| WACC | (E/V × Cost of Equity) + (D/V × Cost of Debt (1 − t)) |  
+| g_stable | MIN(RiskFree Rate, g_fundamental) |  
+| ROC_stable | MIN(ROC_historisch ; WACC + 5%) |  
+| Reinvestmentrate_stable | g_stable / ROC_stable |  
+| WACC_stable | (1 − Fremdkapitalquote_stable) × Cost of Equity_stable + Fremdkapitalquote × Cost of Debt after tax |  
+| Cost of Equity (stabile Phase) | RiskFree Rate + β_stable × ERP |  
+| Non-operating Assets | Cash + Short Term Investments + Long Term Investments |   
+| ROE | (Net Income) / (BV Equity_(t-1)) |  
+| Equity Reinvestment | BV Equity_t − BV Equity_(t-1) |  
+| Equity Reinvestment Rate | Equity Reinvestment / Net Income |  
+| FCFE (Basisjahr) | Net Income − Equity Reinvestment |  
+| Fundamentales Wachstum g (FCFE) | Equity Reinvestment Rate × ROE |  
+| Payout Ratio | Dividends Paid / Net Income |  
+| g_stable (FCFE) | MIN(RiskFree Rate; g_fundamental) |  
+| ROE_stable | MIN(ROE; RiskFree Rate_stable + 5%) |  
+| Equity Reinvestment Rate_stable | g_stable / ROE_stable |  
+| Cost of Equity_stable | RiskFree Rate + β × ERP (β = 1,0) |  
+| Unternehmenstyp | IF-Klassifikation |  
+
+Die Unternehmensklassifikation erfolgt über eine mehrstufige IF-Logik auf Basis von Umsatzwachstum, Margen, Kapitalrendite und Branchenzugehörigkeit. Dabei werden fünf Typen unterschieden: Young Growth, Growth, Mature, Declining und Financial. Zyklische Unternehmen werden im Modell bewusst nicht klassifiziert, da die zuverlässige Unterscheidung zyklischer Schwankungen von strukturellen Trends automatisiert nicht verlässlich umsetzbar ist. Diese Entscheidung wird in Kapitel 9.4 ausführlich be-gründet.  
+
+#### 6.2.2.4 Collection: dcf_results  
+Die Collection dcf_results enthält die finalen Ergebnisse der DCF-Bewertung. Ein zentrales Designprinzip besteht darin, dass Ergebnisse niemals überschrieben, sondern stets als neues Dokument mit einem Berechnungszeitpunkt (calculated_at) gespeichert werden. Dadurch entsteht automatisch ein historischer Verlauf aller Bewertungen, der es ermöglicht, Veränderungen im berechneten inneren Wert über die Zeit nachzuvollziehen.
+Neben dem berechneten fairen Aktienpreis (intrinsic_value) und dem aktuellen Marktpreis wird ein boolesches Feld undervalued gespeichert – ein Wahrheitswert, der direkt anzeigt, ob die Aktie auf Basis der Berechnung als unterbewertet gilt (True) oder nicht (False). Darüber hinaus werden alle verwendeten Inputparameter direkt im Ergebnisdokument mitgespeichert, sodass jede historische Bewertung vollständig reproduzierbar ist.  
+
+| Feld | Beschreibung |  
+|------|-------------|  
+| ticker | Börsenkürzel als Referenz |  
+| company_type | Unternehmenstyp zum Berechnungszeitpunkt |  
+| intrinsic_value | Berechneter fairer Aktienpreis |  
+| market_price | Aktueller Marktpreis |  
+| difference_absolute | Absolute Differenz in der jeweiligen Währung |   
+| difference_percent | Prozentuale Abweichung vom Marktpreis |  
+| undervalued | True wenn intrinsic_value > market_price |  
+| Investieren | Ja/Nein |  
+
+#### 6.2.3 Verarbeitungsprozess  
+Die Verarbeitung der Daten und die Durchführung der DCF-Analyse erfolgen automatisiert in drei aufeinanderfolgenden Phasen, die durch Python-Skripte gesteuert werden. Der Gesamtprozess wird durch die Eingabe eines Ticker-Symbols ausgelöst und läuft vollständig im Hintergrund ab.  
+
+##[Bild]  
+
+Phase 1 (Datenabruf)  
+Im ersten Schritt werden alle benötigten Rohdaten über die FMP-API geladen. Wird ein Unternehmen dabei über seine Branchenzugehörigkeit als Financial klassifiziert, wird der Typ zwar in computed_inputs gespeichert, die nachgelagerte FCFF-Bewertung in Phase 3 jedoch übersprungen und das Dokument mit einem entsprechenden Hinweis-flag versehen. Die geladenen Daten werden strukturiert in raw_data gespeichert. Sollte für eine benötigte Kennzahl kein Wert verfügbar sein, wird das Dokument mit einem entsprechenden Fehlerflag versehen und die DCF-Berechnung für dieses Unterneh-men ausgesetzt.  
+
+Phase 2 (Eigenberechnung und Klassifikation)  
+Im zweiten Schritt werden alle Eigenberechnungen auf Basis der Rohdaten aus raw_data in einer fest definierten Reihenfolge durchgeführt, da einzelne Kennzahlen voneinander abhängen. Zunächst werden Invested Capital, Return on Capital und Re-investitionsrate berechnet, da die nachhaltige Wachstumsrate g von beiden abhängt. Anschließend folgen Umsatzwachstum, Interest Coverage Ratio und synthetischer Default Spread. Abschließend wird die Unternehmensklassifikation per IF-Logik auf Basis der berechneten Kennzahlen und der Branchenzugehörigkeit durchgeführt. Alle Ergebnisse werden gemeinsam mit der aktuellen Modellversion in computed_inputs gespeichert.  
+
+Phase 3 (DCF-Analyse)  
+Für Unternehmen des Typs Financial wird Phase 3 nicht ausgeführt, da die FCFF-Logik auf sie nicht anwendbar ist (siehe Kapitel 4); für alle übrigen Typen erfolgt die Bewer-tung wie folgt. Im dritten Schritt erfolgt die eigentliche Unternehmensbewertung auf Ba-sis aller Werte aus computed_inputs und raw_data. Der Free Cashflow to Firm (FCFF) wird für jeden Prognosezeitraum berechnet und diskontiert, der Terminal Value ermittelt und als Barwert addiert. Der Enterprise Value ergibt sich als Summe aller diskontierten FCFFs zuzüglich des Barwerts des Terminal Value; der Equity Value wird durch Hinzu-rechnung der liquiden Mittel und Abzug der Gesamtverschuldung bestimmt. Der faire Aktienpreis ergibt sich schließlich durch Division des Equity Value durch die Anzahl der ausstehenden Aktien. Das Ergebnis wird als neues Dokument mit aktuellem Zeitstem-pel in dcf_results gespeichert, ohne bestehende Einträge zu überschreiben. Der unmit-telbare Vergleich mit dem aktuellen Marktpreis ergibt die Über- oder Unterbewertung.  
+
+#### 6.2.4 Beispielausgabe  
+Nach Abschluss aller drei Verarbeitungsphasen wird für jedes analysierte Unterneh-men eine strukturierte Ausgabe generiert, die die wesentlichen Ergebnisse der DCF-Bewertung kompakt zusammenfasst:  
+
+| Feld | Beschreibung |  
+|------|-------------|  
+| Unternehmen | Name und Ticker des bewerteten Unternehmens |  
+| Unternehmenstyp | Vom Modell zugeordneter Unternehmenstyp |  
+| Price per Share (berechnet) | Berechneter fairer Wert je Aktie |  
+| Marktpreis (aktuell) | Aktueller Marktpreis je Aktie zum Bewertungsstichtag |  
+| Unterbewertet | Boolescher Wert; True, wenn Price per Share > Marktpreis |  
+| Abweichung absolut | Absolute Differenz zwischen fairem Wert und Marktpreis |  
+| Abweichung prozentual | Prozentuale Abweichung vom Marktpreis |  
+| Investieren | Anlageempfehlung (Ja/Nein) auf Basis von undervalued |  
+
+Das Feld undervalued bildet die zentrale Entscheidungsgröße: Es vergleicht den berechneten inneren Wert mit dem Marktpreis und steuert daraus die abschließende Anlageempfehlung im Feld Investieren. Die konkrete Ausgabe für das durchgerechnete Beispiel Apple Inc. Findet sich in Kapitel 7 (Tabelle 7.6); die Einschätzung ist dabei stets im Kontext der zugrundeliegenden Annahme zu interpretieren, insbesondere der Sensitivität gegenüber WACC und g_stable (siehe Kapitel 9.3)  
+
+## 7 Bewertungsmodell FCFF - Apple  
+Dieses Kapitel führt die DCF-Bewertung als durchgängige Rechnung vor. Die methodi-schen und theoretischen Hintergründe der einzelnen Größen wurden in Kapitel 2 erläutert; hier steht die konkrete Berechnung im Vordergrund. Als durchgehendes Rechen-beispiel dient Apple Inc. (AAPL) für das Geschäftsjahr FY2024. Alle Werte sind – sofern nicht anders angegeben – in Mio. USD angegeben. Die Berechnung folgt vier Schritten: (1) Rohdaten, (2) Eigenberechnungen der Kennzahlen, (3) Projektion über zehn Jahre inklusive Terminal Value und (4) Ableitung des fairen Aktienwertes.  
+
+### 7.1 Rohdaten (FMP, FY2024)  
+Den Ausgangspunkt bilden die über die Financial Modeling Prep API (FMP) bezogenen Rohdaten des Geschäftsjahres FY2024. Für die ROC-Berechnung werden zusätzlich die Bilanzwerte des Vorjahres (FY2023) benötigt. Die folgende Tabelle fasst alle Einga-bewerte zusammen.  
+
+| Kennzahl | Wert |  
+|----------|------|  
+| Revenue FY2024 | 391.035 |  
+| Revenue FY2023 | 383.285 |  
+| EBIT / Operating Income | 123.216 |  
+| Interest Expense (brutto) | 0 |  
+| Income Tax Expense | 29.749 |  
+| Income Before Tax | 123.485 |  
+| CapEx | 9.447 |  
+| D&A | 11.445 |  
+| Δ Working Capital | 3.651 |  
+| BV Eigenkapital FY2024 | 56.950 |  
+| Total Debt FY2024 | 119.059 |  
+| Cash FY2024 | 29.943 |  
+| BV Eigenkapital FY2023 | 62.146 |  
+| Total Debt FY2023 | 123.930 |  
+| Cash FY2023 | 29.965 |  
+| Market Cap (2024-09-28) | 3.456.028 |  
+| Aktienkurs (2024-09-28) | 227,79 $ |  
+| Diluted Shares (Mio.) | 15.242,90 |  
+| Beta (levered, 5Y) | 1,093 |  
+| Risikofreier Zins rf | 3,75 % |  
+| Equity Risk Premium ERP | 4,53 % |  
+| Long-Term Investments | 91.479 |  
+| Short-Term Investment | 35.228 |  
+
+### 7.2 Eigenberechung der Kennzahlen  
+Aus den Rohdaten werden die für die Bewertung benötigten Kennzahlen berechnet. Die folgende Tabelle zeigt für jede Kennzahl die Formel und das konkrete Ergebnis für Apple. Die zugehörigen Herleitungen finden sich in den Kapiteln 2 und 3.
+Apple weist in FY2024 über die FMP-API keinen separaten Bruttozinsaufwand aus (Interest Expense = 0). Da der Zinsdeckungsgrad als EBIT / Interest Expense definiert ist, würde dies zu einer Division durch null führen; das Modell fängt diesen Fall ab und ordnet das Unternehmen automatisch der höchsten Bonitätsstufe (AAA, Default Spread 0,60 %) zu. Ein Unternehmen ohne nennenswerte Zinslast weist das geringstmögliche Ausfallrisiko auf, weshalb diese Zuordnung inhaltlich korrekt ist.  
+
+| Kennzahl | Formel | Ergebnis Apple |  
+|----------|--------|---------------|  
+| Steuersatz t | $$t = \frac{Tax\ Expense}{Income\ Before\ Tax}$$ | 24,09 % |  
+| Invested Capital IC(t-1) | $$IC = BV\ Equity_{t-1} + Debt_{t-1} - Cash_{t-1}$$ | 156.111 |  
+| After-Tax EBIT | $$EBIT_{AT} = EBIT \cdot (1 - t)$$ | 93.532 |  
+| ROC | $$ROC = \frac{EBIT_{AT}}{IC_{t-1}}$$ | 59,91 % |  
+| Netto-Reinvestition | $$Reinv = CapEx - D\&A + \Delta WC$$ | −5.649 |  
+| Reinvestitionsrate RR | $$RR = \frac{Reinv}{EBIT_{AT}}$$ | −6,04 % |  
+| FCFF (Basisjahr) | $$FCFF = EBIT_{AT} \cdot (1 - RR)$$ | 99.181 |  
+| Fundamentales Wachstum g | $$g = ROC \cdot RR$$ | −3,62 % |  
+| Hist. Umsatzwachstum g | $$g = \frac{Revenue_t - Revenue_{t-1}}{Revenue_{t-1}}$$ | 2,02 % |  
+| Cost of Equity r_E (CAPM) | $$r_E = r_f + \beta \cdot ERP$$ | 8,70 % |  
+| Zinsdeckungsgrad ICR | $$ICR = \frac{EBIT}{Interest\ Expense}$$ | n. a. (kein Zinsaufwand → AAA) |  
+| Default Spread | ICR ≥ 8,5 → AAA | 0,60 % |  
+| Cost of Debt r_D (nach Steuern) | $$(r_f + Spread)\cdot(1 - t)$$ | 3,30 % |  
+| Eigenkapitalquote w_E | $$w_E = \frac{Market\ Cap}{Market\ Cap + Debt}$$ | 96,68 % |  
+| Fremdkapitalquote w_D | $$w_D = 1 - w_E$$ | 3,32 % |  
+| WACC | $$WACC = w_E r_E + w_D r_D$$ | 8,52 % |  
+| g_stable | $$g_{stable} = \min(r_f, g_{fundamental})$$ | 2,02 % |  
+| ROC_stable | $$ROC_{stable} = \min(ROC, WACC + 5\%)$$ | 13,52 % |  
+| Reinvestment Rate_stable | $$RR_{stable} = \frac{g_{stable}}{ROC_{stable}}$$ | 14,95 % |  
+| Cost of Equity (stabil) | $$r_E = r_f + \beta_{stable} \cdot ERP \ (\beta=1)$$ | 8,28 % |  
+| WACC_stable | $$WACC_{stable} = w_E r_E + w_D r_D$$ | 7,78 % |  
+| Nicht-operatives Vermögen | $$Cash + Short\ Term + Long\ Term\ Investments$$ | 156.650 |  
+
+### 7.3 Projektion über 10 Jahre und Terminal Value  
+Auf Basis der Kennzahlen werden die freien Cashflows über einen expliziten Progno-sezeitraum von zehn Jahren projiziert. Wachstumsrate und Reinvestitionsrate konvergieren dabei linear auf ihre stabilen Werte. Anschließend wird der Terminal Value als ewige Rente auf den FCFF des elften Jahres berechnet. Die folgende Tabelle zeigt die zentralen Projektionsgrößen für ausgewählte Jahre (gerundet, in Mio. USD).  
+
+| Größe | J1 | J5 | J10 | Terminal |  
+|------|------|------|------|----------|  
+| Revenue | 398.942 | 432.200 | 477.698 | 487.348 |  
+| EBIT | 125.707 | 136.187 | 150.524 | 153.563 |  
+| After-Tax EBIT | 95.423 | 103.378 | 114.261 | 116.570 |  
+| Reinvestitionsrate | −3,94 % | 4,46 % | 14,95 % | 14,95 % |  
+| FCFF | 99.183 | 98.770 | 97.175 | 99.142 |  
+| Diskontfaktor | $$ (1+WACC)^t $$ → 1,085 | 1,505 | 2,265 | — |  
+| PV(FCFF) | 91.395 | 65.622 | 42.894 | — |  
+
+Der Terminal Value ergibt sich aus dem FCFF des ersten Jahres nach dem Prognose-zeitraum, diskontiert mit dem WACC der stabilen Phase abzüglich des stabilen Wachs-tums. Anschließend wird er auf den heutigen Zeitpunkt abgezinst:  
+
+| Größe | Wert |  
+|------|------|  
+| FCFF (Jahr 11) | 99.142 |  
+| WACC_stable − g_stable | $$7{,}78\% - 2{,}02\% = 5{,}76\%$$ |  
+| Terminal Value | 1.721.122 |  
+| PV(Terminal Value) | 759.665 |  
+| TV-Anteil am Enterprise Value | 54 % |  
+
+### 7.4 Ableitung des fairen Aktienwertes  
+Die Summe der diskontierten FCFFs zuzüglich des Barwerts des Terminal Value ergibt den Enterprise Value. Durch Addition der nicht-operativen Vermögenswerte und Abzug der Schulden folgt der Equity Value, geteilt durch die Anzahl der Aktien der faire Wert je Aktie.  
+
+| Schritt | Berechnung | Wert |  
+|--------|------------|------|  
+| Summe PV(FCFF) J1–J10 | Σ diskontierte FCFFs | 646.390 |  
+| + PV(Terminal Value) | $$TV / (1+WACC)^{10}$$ | 759.665 |  
+| = Enterprise Value | Σ PV(FCFF) + PV(TV) | 1.406.055 |  
+| + Nicht-op. Vermögen | Cash + ST + LT Investments | 156.650 |  
+| − Total Debt |  | −119.059 |  
+| = Equity Value | EV + Nicht-op. Vermögen − Debt | 1.443.646 |  
+| ÷ Diluted Shares (Mio.) |  | 15.242,9 |  
+| = Fairer Wert je Aktie | Equity Value / Aktienzahl | 94,71 $ |  
+| Aktueller Marktpreis |  | 227,79 $ |  
+| Abweichung | fair vs. Markt | −58 % |  
+
+### 7.5 Ausgabe  
+| Unternehmen | Apple Inc. (AAPL) |  
+|------------|-------------------|  
+| Unternehmenstyp | Mature Company |  
+| Price per Share (berechnet) | 94,71 $ (2024) |  
+| Marktpreis (aktuell) | 227,79 $ (2024) |  
+| Unterbewertet | False |  
+| Abweichung absolut | -133,08 $ |  
+| Abweichung prozentual | -58 % |  
+| Investieren | Nein – deutlich überbewertet |  
+
+Um das Apple-Ergebnis einzuordnen, wird QUALCOMM Incorporated (QCOM) als kontrastierender Vergleichsfall herangezogen. QUALCOMM eignet sich als Vergleich besonders, weil es vom Modell ebenfalls als Mature Company klassifiziert wird und aus demselben Sektor stammt, divergierende Ergebnisse lassen sich somit nicht auf unter-schiedliche Modellannahmen, sondern allein auf die unterschiedliche Diskrepanz zwischen historisch abgeleitetem und marktimpliziertem Wachstum zurückführen. Die folgende Tabelle stellt das Bewertungsergebnis dem von Apple gegenüber.  
+
+| Unternehmen | QUALCOMM Incorporated (QCOM) |  
+|------------|-------------------------------|  
+| Unternehmenstyp | Mature Company |  
+| Price per Share (berechnet) | 194,98 $ (2024) |  
+| Marktpreis (aktuell) | 170,05 $ (2024) |  
+| Unterbewertet | True |  
+| Abweichung absolut | +24,93 $ |  
+| Abweichung prozentual | +14,66 % |  
+| Investieren | Kaufen – unterbewertet |  
+
+Der direkte Vergleich beider Bewertungsergebnisse liefert eine eindeutige Aussage: Während Apple mit einer Abweichung von −58 % deutlich überbewertet erscheint und das Modell klar von einer Investition abrät, signalisiert das Modell für QUALCOMM In-corporated (QCOM) eine Unterbewertung von +14,66 % gegenüber dem aktuellen Marktpreis von 170,05 $. Der berechnete innere Wert von 194,98 $ liegt damit um 24,93$ über dem Marktpreis, eine Sicherheitsmarge, die aus einer wertorientierten Per-spektive nach Damodaran klar für QUALCOMM als attraktiveres Investment spricht.
+Der Vergleich beider Bewertungsergebnisse offenbart eine strukturell interessante Asymmetrie, die über die bloße Feststellung „Apple überbewertet, QUALCOMM unterbewertet" hinausgeht. Beide Unternehmen werden vom Modell als Mature Company klassifiziert und mit identischer Bewertungslogik behandelt, dennoch divergieren die Ergebnisse um über 73 Prozentpunkte. Der entscheidende Treiber liegt nicht im WACC (Apple: 8,52 %, QUALCOMM: 9,14 %), sondern in der Diskrepanz zwischen modelliertem und marktimpliziertem Wachstum. Apples Marktpreis von 227,79 $ impliziert, dass der Markt ein anhaltend hohes Services-Wachstum von über 10 % jährlich einpreist, eine Annahme, die das regelbasierte Modell auf Basis historischer FCFFs nicht stützen kann. QUALCOMMs Marktpreis von 170,05 $ hingegen spiegelt die strukturellen Wachstumstreiber, 5G-Infrastrukturausbau, KI-fähige Mobilchips, Diversifizierung in Automotive offenbar noch nicht vollständig wider, weshalb das Modell mit 194,98 $ eine Sicherheitsmarge von über 15 % ausweist. Dieser Befund ist methodisch konsistent: Ein DCF-Modell, das Wachstum konservativ aus historischen Daten ableitet, wird Unternehmen mit hohen Markterwartungen systematisch als überbewertet einstufen und Unternehmen, deren Zukunftspotenzial der Markt noch nicht vollständig einpreist, als unterbewertet. Apple und QUALCOMM illustrieren genau diese zwei Seiten desselben Mechanismus.  
+
+## 8 Bewertungsmodell FCFE - JPMorgan Chase & Co.  
+Zur Validierung des FCFE-Pfads wird die Bewertung am Beispiel von JPMorgan Chase & Co. (JPM) für das Geschäftsjahr FY2024 vollständig durchgerechnet. JPMorgan eignet sich als Beispiel, weil das Modell das Unternehmen über seine Branchenzugehörig-keit (Sector = Financial) automatisch dem FCFE-Pfad zuordnet und damit – anders als beim FCFF-basierten Apple-Beispiel in Kapitel 7 – die zweite Bewertungslogik des Modells exemplarisch zeigt. Alle Rohdaten stammen aus der Financial Modeling Prep API (FY2024, Summe der vier Quartale bzw. Bilanzstichtag 31.12.2024); Werte in Mio. USD, sofern nicht anders angegeben.  
+
+| Kennzahl | Wert |  
+|----------|------|  
+| Net Income FY2024 | 58.471 |  
+| Net Income FY2023 | 49.552 |  
+| Total Stockholders Equity FY2024 | 344.758 |  
+| Total Stockholders Equity FY2023 | 327.878 |  
+| Dividends Paid (Betrag) | 14.783 |  
+| Beta (levered) | 1,066 |  
+| Risikofreier Zins (r_f) (31.12.2024) | 4,57 % |  
+| Equity Risk Premium (ERP) | 4,53 % |  
+| Diluted Shares (Mio.) | 2.842,40 |  
+| Aktienkurs (31.12.2024) | 239,71 $ |  
+
+Der risikofreie Zins wird hier – abweichend vom Apple-Beispiel (RiskFree Rate = 3,75 %, Stichtag September 2024) – mit 4,57 % angesetzt, da er stets auf den Bewertungsstichtag des jeweiligen Unternehmens zu beziehen ist; die 10-jährige US-Treasury rentierte zum Bilanzstichtag JPMorgans (31.12.2024) bei rund 4,6 %.
+
+| Kennzahl | Formel | Ergebnis |  
+|----------|--------|----------|  
+| Return on Equity (ROE) | $$ROE = \frac{Net\ Income_t}{BV\ Equity_{t-1}}$$ | 17,83 % |  
+| Equity Reinvestment | $$BV\ Equity_t - BV\ Equity_{t-1}$$ | 16.880 |  
+| Equity Reinvestment Rate | $$\frac{Equity\ Reinvestment}{Net\ Income_t}$$ | 28,87 % |  
+| FCFE (Basisjahr) | $$Net\ Income_t - Equity\ Reinvestment$$ | 41.591 |  
+| Fundamentales Wachstum g | $$g = RR \cdot ROE$$ | 5,15 % |   
+| Payout Ratio | $$\frac{Dividends}{Net\ Income_t}$$ | 25,28 % |  
+| Cost of Equity r_E | $$r_E = r_f + \beta \cdot ERP$$ | 9,40 % |  
+| g_stable | $$g_{stable} = \min(r_f, g_{fundamental})$$ | 4,57 % |  
+| Cost of Equity_stable | $$r_E = r_f + \beta_{stable} \cdot ERP$$ | 9,10 % |  
+| ROE_stable | $$ROE = \min(ROE_{hist}, r_E + 5\%)$$ | 14,10 % |  
+| Equity Reinvestment Rate_stable | $$RR_{stable} = \frac{g_{stable}}{ROE_{stable}}$$ | 32,41 % |  
+
+Anders als im Apple-Beispiel ist das fundamentale Wachstum hier mit 5,15 % positiv, sodass die in Kapitel 3 beschriebene Fallback-Regel auf das historische Wachstum nicht greift. Da das fundamentale g (5,15 %) jedoch den risikofreien Zins (4,57 %) über-steigt, wird g_stable durch die Deckelung auf 4,57 % begrenzt – ein anschauliches Beispiel dafür, dass die Obergrenze tatsächlich bindet.  
+
+| Größe | J1 | J5 | J10 | Terminal |  
+|------|------|------|------|----------|  
+| Net Income | 61.447 | 74.536 | 93.713 | 97.996 |  
+| Equity Reinvestment Rate | 29,22 % | 30,64 % | 32,41 % | 32,41 % |  
+| FCFE | 43.490 | 51.698 | 63.339 | 66.234 |  
+| Diskontfaktor (1 + r_E)^t | 1,094 | 1,567 | 2,457 | — |  
+| PV(FCFE) | 39.974 | 32.992 | 25.795 | — |  
+
+| Schritt | Wert |  
+|--------|------|  
+| Summe PV(FCFE) J1–J10 | 324.407 |  
+| + PV (Terminal Value) | 595.456 |  
+| = Equity Value | 919.863 |  
+| ÷ Diluted Shares (Mio.) | 2.842,40 |  
+| = Fairer Wert je Aktie | 323,62 $ |  
+| Aktueller Marktpreis | 239,71 $ |  
+| Abweichung prozentual | +35,01 % |  
+| Abweichung absolut | +83,91 $ |  
+
+Der berechnete faire Wert von 323,62 $ liegt rund 35 % über dem Marktpreis von 239,71 $; das Modell stuft JPMorgan damit als unterbewertet ein. Der Terminal Value trägt 64,7 % zum Equity Value bei – ein im Vergleich zum Apple-Beispiel (69,4 %) etwas geringerer, aber weiterhin dominierender Anteil, was die in Kapitel 9.3 diskutierte Sensitivität auch für den FCFE-Pfad bestätigt. Methodische Einordnung: Das Beispiel zeigt zugleich eine bewusste Grenze des vereinfachten FCFE-Pfads. Die Equity Reinvestment wird im Modell als Veränderung des bilanziellen Eigenkapitals (BV Equity_t − BV Equity_(t-1)) approximiert. Bei JPMorgan unterschätzt dieser Ansatz die tatsächliche Kapitalrückführung an die Aktionäre, da ein erheblicher Teil des Gewinns nicht über Dividenden, sondern über Aktienrückkäufe ausgeschüttet wird, die den Eigenkapital-Buchwert mindern und damit rechnerisch als geringere Reinvestition erscheinen. Damodaran empfiehlt für Banken aus diesem Grund präzisere, eigenkapitalorientierte Ver-fahren (etwa ein Excess-Return- oder Dividendenmodell auf Basis regulatorischer Kapitalkennzahlen). Da die hierfür nötigen Größen über die FMP-API nur eingeschränkt verfügbar sind, verwendet das Modell bewusst die vereinfachte FCFE-Formel; die Ver-feinerung ist Teil des nachfolgenden Praxisprojekts (vgl. Kapitel 9.4).  
+
+<br>  
+
+## 9 Grenzen der DCF-Bewertung  
+Das in den Kapiteln 5 und 6 entwickelte Modell ermöglicht eine systematische und au-tomatisierte DCF-Bewertung. Jedes Modell hat jedoch Grenzen, und gerade bei einem automatisierten System ist es wichtig, diese transparent zu machen. Kapitel 9 reflektiert daher kritisch, wo das Modell an methodische und datenseitige Grenzen stößt.
+
+### 9.1	Das Terminal Value Problem  
+Der Terminal Value stellt in nahezu jedem DCF-Modell den größten Einzelposten dar. Insbesondere bei Wachstumsunternehmen kann er 70 bis 80 Prozent des gesamten Unternehmenswertes ausmachen. Damit hängt das Bewertungsergebnis maßgeblich von zwei Parametern ab: der stabilen Wachstumsrate g_stable und dem Diskontsatz der Terminalphase (WACC im FCFF-Pfad bzw. Cost of Equity im FCFE-Pfad).
+Im entwickelten Modell wird g_stable bewusst durch den risikofreien Zinssatz gedeckelt, um unrealistische Wachstumsannahmen zu vermeiden. Diese Deckelung ist methodisch begründet, da Unternehmen langfristig nicht dauerhaft schneller wachsen können als die Gesamtwirtschaft. Dennoch bedeutet bereits eine Abweichung von ei-nem halben Prozentpunkt bei g_stable oder WACC eine erhebliche Verschiebung des berechneten Aktienwertes. Das Modell gibt diesen Wert als einzelne Zahl aus, ohne die zugrundeliegende Sensitivität sichtbar zu machen, eine Limitation, die bei der Interpretation der Ergebnisse stets berücksichtigt werden sollte.
+Um diese Sensitivität zu veranschaulichen, wurde der faire Wert je Aktie am Beispiel von Apple (FY2024) für verschiedene Kombinationen von WACC und g_stable berechnet. Dabei wurden beide Parameter systematisch variiert, während alle übrigen Modell-annahmen konstant gehalten wurden. Der Basisfall ergibt bei WACC = 8,52 % und g_stable = 2,02 % einen fairen Wert von 94,71$ je Aktie.  
+
+## [Tabelle]
+
+Die Farbgebung verdeutlicht die Bandbreite der möglichen Ergebnisse. Grün markierte Felder kennzeichnen Szenarien, in denen der faire Wert den Basisfall deutlich über-steigt, im optimistischsten Szenario (WACC = 7,52 %, g_stable = 3,02 %) erreicht der faire Wert 165,66 $, was die Hebelwirkung kleiner Parameteränderungen im Bereich des Terminal Value illustriert. Blau hervorgehoben ist der Basisfall selbst. Gelb hinterlegte Felder bewegen sich in einem moderaten Bereich zwischen 132 $ und 158 $ und damit nahe am Basisfall. Rot markierte Felder kennzeichnen Szenarien mit einem fairen Wert unter 130 $, in denen das Modell Apple als noch stärker überbewertet einstufen würde.
+Die Tabelle zeigt: Eine WACC-Erhöhung um lediglich einen Prozentpunkt von 8,52 % auf 9,52 %, reduziert den fairen Wert von 94,71$ auf 132,16 $, ein Rückgang von rund 6,4 %. Eine entsprechende WACC-Senkung auf 7,52 % erhöht den Wert hingegen auf 150,68 $ (+6,7 %). Eine Variation der stabilen Wachstumsrate von 2,02 % auf 3,02 % steigert den fairen Wert auf 156,14 $ (+10,6 %); eine Senkung auf 1,02 % reduziert ihn auf 130,19 $ (–7,8 %). Diese Asymmetrie ist charakteristisch für die Gordon-Growth-Formel des Terminal Value: Je näher WACC und g_stable beieinander liegen, desto stärker reagiert der Nenner auf marginale Änderungen, weshalb Veränderungen von g_stable das Ergebnis tendenziell stärker beeinflussen als WACC-Variationen gleicher Größenordnung.
+Entscheidend ist jedoch die übergeordnete Aussage: Selbst im optimistischsten Szenario (165,66 $) bleibt der faire Wert deutlich unter dem aktuellen Marktpreis von 227,79 $. Apple wird damit in allen plausiblen Parameterkombinationen als überbewertet einge-stuft – die Bewertung ist robust gegenüber Annahmen Variationen im Terminal Value. Die tatsächliche Bandbreite plausibler Ergebnisse reicht von 121 $ bis 166 $ und bestätigt die Überbewertung über das gesamte Spektrum.
+Die WACC/g_stable-Matrix zeigt die Modellsensitivität unter konstanten Ertragsannahmen. Für Apple ist jedoch ein weiterer Parameter besonders relevant: die EBIT-Marge. Apples aktuell hohe Marge von 31,5 % (FY2024) ist zu einem erheblichen Teil durch das margenstarke Services-Segment getrieben (Bruttomarge Services: ~74 %). Sollte der regulatorische Druck auf den App Store etwa durch den Digital Markets Act der EU oder laufende Kartellverfahren in den USA zu einer erzwungenen Öffnung des Ökosystems führen, ist ein Margenrückgang von 2–3 Prozentpunkten ein realistisches Szenario. Eine Reduktion der EBIT-Marge von 31,5 % auf 29,5 % reduziert den FCFF im Ba-sisjahr von 93,7 Mrd. USD auf rechnerisch rund 87,6 Mrd. USD, was bei sonst unveränderten Annahmen den fairen Wert je Aktie von 94,71$ auf ca. 132 $ drückt. Apple bleibt damit in allen Szenarien deutlich überbewertet, aber der Befund verdeutlicht: Die größte Einzelrisikoquelle für das Modell ist nicht der WACC, sondern die Nachhaltigkeit der Services-Marge, ein Faktor, den reine Parametermatrizen nicht abbilden.  
+
+### 9.2	Garbage in, Garbage out – die Qualität der FMP-Daten  
+Das Modell bezieht sämtliche Eingabedaten ausschließlich über die Financial Modeling Prep API. Diese Abhängigkeit von einer einzigen Datenquelle birgt ein grundlegendes Risiko: Fehlerhafte, unvollständige oder falsch gemeldete Daten fließen direkt in die Bewertung ein, ohne dass eine manuelle Plausibilitätsprüfung stattfindet.
+Besonders kritisch ist dies bei kleineren oder internationalen Unternehmen, bei denen FMP vereinzelt Datenlücken aufweist oder Kennzahlen wie CapEx und Working Capital inkonsistent ausgewiesen werden. Auch Unterschiede in Rechnungslegungsstandards, etwa zwischen US-GAAP und IFRS – können dazu führen, dass vergleichbare Kennzahlen unterschiedlich strukturiert sind und die Berechnungslogik des Modells zu ver-zerrten Ergebnissen führt.
+Liegt für eine benötigte Kennzahl kein Wert vor, wird die DCF-Berechnung für das be-treffende Unternehmen ausgesetzt. Eine darüberhinausgehende Qualitätsprüfung der gelieferten Rohdaten findet im aktuellen Modell nicht statt und stellt daher eine bewuss-te Limitation dar.
+
+### 9.3	Historische Daten als Zukunftsprognose  
+Das Modell leitet zentrale Werttreiber wie Umsatzwachstum, ROC und Reinvestitionsrate aus historischen Finanzdaten ab. Diese Vorgehensweise ist methodisch nachvollziehbar, da historische Kennzahlen als Ankerpunkt für zukünftige Entwicklungen dienen. Gleichzeitig birgt sie eine strukturelle Schwäche: Einmaleffekte, Sonderabschrei-bungen, Akquisitionen oder außerordentliche Erträge verzerren die historischen Werte und fließen ungefiltert in die Prognose ein (vgl. Penman, 2013, S. 412 ff.).
+Ein Unternehmen das im letzten Geschäftsjahr eine große Akquisition durchgeführt hat, weist möglicherweise einen stark erhöhten Reinvestitionsbedarf aus, der nicht die nachhaltige operative Reinvestitionsrate widerspiegelt. Das Modell erkennt solche Einmaleffekte nicht und übernimmt die historischen Werte unbereinigt. Dies kann zu Über- oder Unterschätzungen der zukünftigen Cashflows führen, insbesondere bei Unternehmen in Übergangsphasen ihres Lebenszyklus.
+Damodaran selbst betont, dass eine Bewertung stets auf einer konsistenten Investment Story basieren muss, also einer qualitativen Einschätzung der Unternehmensentwicklung, die die Zahlen ergänzt und einordnet. Ein vollständig automatisiertes Modell kann diese narrative Komponente per Definition nicht leisten (vgl. Damodaran, Narrative and Numbers, 2017, S. 35 ff.)  
+
+### 9.4	Wo das Modell bewusst an Grenzen stößt  
+Neben den beschriebenen methodischen Grenzen gibt es eine Reihe bewusster Ver-einfachungen im Modell, die im Interesse der Automatisierbarkeit getroffen wurden und transparent gemacht werden sollten.
+Der Unternehmenstyp Cyclical nach Damodaran wird im Modell bewusst nicht umgesetzt. Damodaran empfiehlt für zyklische Unternehmen die Verwendung normalisierter Earnings, die den Gewinn über einen vollständigen Konjunkturzyklus mitteln, statt den aktuellen Jahreswert als Ausgangspunkt der Projektion zu verwenden (vgl. Damo-daran, Investment Valuation, 2025, Kap. 18). Konkret bedeutet das: Für einen Stahlhersteller wie Nucor oder einen Halbleiterzulieferer wie Lam Research müsste das EBIT über 7–10 Jahre gemittelt werden, um den strukturellen Ertrag von zyklischen Ausschlägen zu trennen. Diese Normalisierung setzt zweierlei voraus: erstens eine Zyklusdefinition je Branche, also die Festlegung, wann ein Zyklus beginnt und endet und zweitens eine Branchendatenbank, die Unternehmen einem Zyklus zuordnet. Beides ist manuell möglich, aber automatisiert nicht zuverlässig umsetzbar, da FMP keine Zyklusmarkierungen liefert und eine rein kennzahlenbasierte Zykluserkennung (etwa über Umsatzschwankungen) strukturelle Trends nicht von konjunkturellen Schwankungen trennen kann. Das Modell schließt zyklische Unternehmen daher bewusst aus, nicht weil die Methode versagt, sondern weil eine automatisierte Normalisierung ohne Bran-chenkontext zu systematisch verzerrten Bewertungsergebnissen führen würde, die methodisch schwerer wiegen als der Ausschluss selbst. Die zuverlässige Erkennung zyklischer Unternehmen würde erfordern, konjunkturbedingte Schwankungen in den Kennzahlen von strukturellen Trends zu unterscheiden, eine Anforderung, die sich automatisiert nicht zuverlässig erfüllen lässt. 
+In der Bewertungspraxis beschreibt Damodaran in Kapitel 10 „The Little Book of Valuation“ drei Standardtechniken zur Normalisierung von Gewinnen und Cashflows zyklischer Unternehmen: erstens den absoluten Durchschnitt über die Zeit, bei dem Ergebnisse über einen vollständigen Konjunkturzyklus von typischerweise fünf bis zehn Jahren gemittelt werden; zweitens den relativen Durchschnitt über die Zeit, bei dem etwa die operative Marge statt des absoluten Gewinns gemittelt wird; sowie drittens Branchendurchschnitte, die bei Unternehmen mit kurzer oder unzuverlässiger Historie herangezogen werden. Da alle drei Ansätze eine manuelle Einschätzung erfordern, welche Jahre als repräsentativ für den Zyklus gelten, ist eine zuverlässige Automatisierung im vorliegenden Modell nicht umsetzbar (vgl. Damodaran, The Little Book of Valuation, 2024, Kap. 10).
+Über die Cyclical-Ausnahme hinaus stößt auch die Klassifikationslogik selbst an methodische Grenzen, die Damodaran explizit thematisiert. Die Wahl des Schwellenwerts bezeichnet er als subjektive Entscheidung – ein Unternehmen mit 9,8 % Umsatzwachstum wird als Mature klassifiziert, ein anderes mit 10,2 % als Growth, obwohl der wirtschaftliche Unterschied marginal ist. Damodaran vergleicht die Klassifikation zudem mit dem Versuch, anhand eines Teenagers vorherzusagen, wie dieser im mittleren Alter aussehen wird – eine inhärent unsichere Übung. Während ein menschlicher Analyst die Modellannahmen am Übergang zwischen zwei Phasen schrittweise mischen kann, zwingt das automatisierte Modell eine eindeutige Zuordnung. Diese Grenzfälle sind keine Implementierungsfehler, sondern systemimmanent bei jeder regelbasierten Klassifi-kation und werden von Damodaran selbst als methodische Schwäche anerkannt.
+Der Equity Risk Premium wird in der aktuellen Modellversion einheitlich mit dem US-amerikanischen Implied ERP angesetzt. Da das Modell grundsätzlich Unternehmen jeder Herkunft bewerten kann, ist diese Vereinfachung bei internationalen Unternehmen methodisch ungenau. Als Weiterentwicklung ist geplant, die Länderkennung des Unter-nehmens automatisch über die FMP-API zu beziehen und auf Basis einer IF-Logik den entsprechenden länderspezifischen ERP aus der Damodaran Country Risk Premium Tabelle zuzuweisen, analog zur bereits implementierten Unternehmensklassifikation in Kapitel 4.
+Eng damit verbunden ist der Fall, dass ein Unternehmen nicht nur zwischen zwei Pha-sen liegt, sondern gleichzeitig Merkmale mehrerer Typen aufweist – etwa ein insgesamt reifes Unternehmen mit einem einzelnen, schnell wachsenden Geschäftssegment. Da das Modell jedem Unternehmen genau einen Typ zuweist, wird in solchen Fällen das dominierende Merkmal gewählt, also die Phase, die den größten Teil von Umsatz und Cashflow bestimmt; abweichende Segmente werden dabei nicht gesondert erfasst. Die lineare Konvergenz von Wachstum und Reinvestitionsrate über den Prognosezeitraum mildert dies, indem sie einen gleitenden Übergang in die stabile Phase abbildet, statt eine starre Momentaufnahme zu unterstellen. Eine vollständig saubere Lösung wäre eine getrennte Bewertung der einzelnen Segmente (Sum-of-the-Parts) mit jeweils pha-sengerechten Annahmen; dieser Ansatz ist jedoch deutlich aufwendiger und lässt sich nicht zuverlässig automatisieren, weshalb er im vorliegenden Modell bewusst nicht um-gesetzt wird. In der Bewertungstheorie wird ein solcher Fall grundsätzlich auf zwei We-gen behandelt. Zum einen über das dominierende Merkmal: Das Unternehmen wird derjenigen Phase zugeordnet, die den größten Teil von Umsatz und Cashflow be-stimmt, sodass untergeordnete Segmente vereinfachend mit den Annahmen der Hauptphase bewertet werden. Zum anderen über eine segmentweise Bewertung (Sum-of-the-Parts), bei der jedes Segment entsprechend seiner eigenen Lebenszyklusphase mit eigenen Annahmen bewertet und die Teilwerte anschließend zum Gesamtwert ad-diert werden. Während der erste Weg einfacher und automatisierbar ist, gilt der zweite als methodisch genauer, setzt jedoch die Verfügbarkeit hinreichend detaillierter Seg-mentdaten voraus.  
+
+<br>  
+
+## 10	Fazit  
+Die vorangegangenen Kapitel haben gezeigt, wie ein vollständiges konzeptionelles Fundament für eine automatisierte DCF-Bewertung nach Damodaran aufgebaut werden kann, von der theoretischen Grundlage über die Klassifikationslogik und Datenbankarchitektur bis hin zu den methodischen Grenzen. Kapitel 9 fasst die zentralen Ergebnisse zusammen und zeigt auf, was im nachfolgenden Praxisprojekt konkret umgesetzt wird.  
+
+### 10.1	Zentrale Ergebnisse  
+Ziel dieser Arbeit war die Entwicklung eines konzeptionellen Fundaments für eine au-tomatisierte Unternehmensbewertung auf Basis der DCF-Methode nach Aswath Damodaran. Dieses Fundament wurde in drei aufeinander aufbauenden Schritten erarbeitet.
+Zunächst wurde die theoretische Grundlage der DCF-Methode systematisch aufgearbeitet. Die zentralen Werttreiber Wachstum, Profitabilität, Reinvestition und Risiko wurden hergeleitet und in ihrer Wechselwirkung beschrieben. Die vollständige Bewertungslogik von FCFF über Enterprise Value und Equity Value bis zum theoretischen Aktienkurs wurde dabei so aufgebaut, dass sie direkt in ein automatisiertes System überführt werden kann.
+Im zweiten Schritt wurde eine Klassifikationslogik entwickelt, die Unternehmen anhand messbarer Finanzkennzahlen automatisch einem Unternehmenstyp nach Damodaran zuordnet. Diese Einordnung bildet die Grundlage für die differenzierte Ableitung von Modellannahmen.
+Im dritten Schritt wurde eine vollständige Datenbankarchitektur auf Basis von MongoDB konzipiert, die Rohdaten, berechnete Kennzahlen und Bewertungsergebnisse strukturiert trennt. Der dreiphasige Verarbeitungsprozess, Datenabruf, Eigenberechnung und DCF-Analyse, wurde so ausgelegt, dass er im Praxisprojekt direkt implemen-tiert werden kann.   
+
+### 10.2	Ausblick  
+Die vorliegende Arbeit ordnet sich in eine dreistufige Bearbeitung ein. Das aktuelle WI-Projekt legt das konzeptionelle Fundament für ein automatisiertes DCF-Bewertungssystem: die theoretische Grundlage, die Klassifikationslogik, die Datenbankarchitektur und die methodischen Grenzen. Im darauf aufbauenden Praxisprojekt erfolgt die eigentliche technische Umsetzung, also die Implementierung der Python-Skripte, die Anbindung der MongoDB-Datenbank und die Programmierung der automatisierten Bewertungslogik. In der abschließenden Bachelorarbeit wird das so entstandene Modell schließlich evaluiert: Anhand einer breiteren Stichprobe von Unternehmen wird untersucht, ob die automatisierten Bewertungsergebnisse plausibel und belastbar sind und inwieweit das Modell über die in dieser Arbeit betrachteten Einzelbeispiele hin-aus zuverlässig funktioniert.  
+
+
+
+
+
+
 
 
 
