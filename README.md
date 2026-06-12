@@ -689,7 +689,8 @@ Die Datenbank trägt den Namen dcf_valuation_db und ist in vier logisch getrennt
 | dcf_results | Analyseergebnisse | Ticker, Unternehmenstyp, Price per Share, Marktpreis, Differenz (absolut/%), Unterbewertung (bool), Investieren (ja/nein), Berechnungszeitpunkt |  
 
 
-##[Bild]
+<img width="773" height="623" alt="image" src="https://github.com/user-attachments/assets/e13ed836-3c58-42a8-9b18-d6f21f03f64d" />  
+
 
 #### 6.2.2.1 Collection: companies  
 Die Collection companies enthält die Stammdaten aller analysierten Unternehmen und bildet das Ausgangsuniversum der Datenbank. Sie beschränkt sich bewusst auf reine Identifikationsmerkmale: das Ticker-Symbol als eindeutiger Identifikator, den vollständigen Unternehmensnamen sowie die Zeitstempel für Erstellung und letzte Aktualisie-rung.
@@ -757,7 +758,8 @@ Neben dem berechneten fairen Aktienpreis (intrinsic_value) und dem aktuellen Mar
 #### 6.2.3 Verarbeitungsprozess  
 Die Verarbeitung der Daten und die Durchführung der DCF-Analyse erfolgen automatisiert in drei aufeinanderfolgenden Phasen, die durch Python-Skripte gesteuert werden. Der Gesamtprozess wird durch die Eingabe eines Ticker-Symbols ausgelöst und läuft vollständig im Hintergrund ab.  
 
-##[Bild]  
+<img width="1010" height="519" alt="image" src="https://github.com/user-attachments/assets/d3ea50d6-2d0c-4605-9730-53fbaaffaca7" />  
+
 
 Phase 1 (Datenabruf)  
 Im ersten Schritt werden alle benötigten Rohdaten über die FMP-API geladen. Wird ein Unternehmen dabei über seine Branchenzugehörigkeit als Financial klassifiziert, wird der Typ zwar in computed_inputs gespeichert, die nachgelagerte FCFF-Bewertung in Phase 3 jedoch übersprungen und das Dokument mit einem entsprechenden Hinweis-flag versehen. Die geladenen Daten werden strukturiert in raw_data gespeichert. Sollte für eine benötigte Kennzahl kein Wert verfügbar sein, wird das Dokument mit einem entsprechenden Fehlerflag versehen und die DCF-Berechnung für dieses Unterneh-men ausgesetzt.  
@@ -783,6 +785,8 @@ Nach Abschluss aller drei Verarbeitungsphasen wird für jedes analysierte Untern
 | Investieren | Anlageempfehlung (Ja/Nein) auf Basis von undervalued |  
 
 Das Feld undervalued bildet die zentrale Entscheidungsgröße: Es vergleicht den berechneten inneren Wert mit dem Marktpreis und steuert daraus die abschließende Anlageempfehlung im Feld Investieren. Die konkrete Ausgabe für das durchgerechnete Beispiel Apple Inc. Findet sich in Kapitel 7 (Tabelle 7.6); die Einschätzung ist dabei stets im Kontext der zugrundeliegenden Annahme zu interpretieren, insbesondere der Sensitivität gegenüber WACC und g_stable (siehe Kapitel 9.3)  
+
+<br>  
 
 ## 7 Bewertungsmodell FCFF - Apple  
 Dieses Kapitel führt die DCF-Bewertung als durchgängige Rechnung vor. Die methodi-schen und theoretischen Hintergründe der einzelnen Größen wurden in Kapitel 2 erläutert; hier steht die konkrete Berechnung im Vordergrund. Als durchgehendes Rechen-beispiel dient Apple Inc. (AAPL) für das Geschäftsjahr FY2024. Alle Werte sind – sofern nicht anders angegeben – in Mio. USD angegeben. Die Berechnung folgt vier Schritten: (1) Rohdaten, (2) Eigenberechnungen der Kennzahlen, (3) Projektion über zehn Jahre inklusive Terminal Value und (4) Ableitung des fairen Aktienwertes.  
@@ -909,6 +913,8 @@ Um das Apple-Ergebnis einzuordnen, wird QUALCOMM Incorporated (QCOM) als kontras
 
 Der direkte Vergleich beider Bewertungsergebnisse liefert eine eindeutige Aussage: Während Apple mit einer Abweichung von −58 % deutlich überbewertet erscheint und das Modell klar von einer Investition abrät, signalisiert das Modell für QUALCOMM In-corporated (QCOM) eine Unterbewertung von +14,66 % gegenüber dem aktuellen Marktpreis von 170,05 $. Der berechnete innere Wert von 194,98 $ liegt damit um 24,93$ über dem Marktpreis, eine Sicherheitsmarge, die aus einer wertorientierten Per-spektive nach Damodaran klar für QUALCOMM als attraktiveres Investment spricht.
 Der Vergleich beider Bewertungsergebnisse offenbart eine strukturell interessante Asymmetrie, die über die bloße Feststellung „Apple überbewertet, QUALCOMM unterbewertet" hinausgeht. Beide Unternehmen werden vom Modell als Mature Company klassifiziert und mit identischer Bewertungslogik behandelt, dennoch divergieren die Ergebnisse um über 73 Prozentpunkte. Der entscheidende Treiber liegt nicht im WACC (Apple: 8,52 %, QUALCOMM: 9,14 %), sondern in der Diskrepanz zwischen modelliertem und marktimpliziertem Wachstum. Apples Marktpreis von 227,79 $ impliziert, dass der Markt ein anhaltend hohes Services-Wachstum von über 10 % jährlich einpreist, eine Annahme, die das regelbasierte Modell auf Basis historischer FCFFs nicht stützen kann. QUALCOMMs Marktpreis von 170,05 $ hingegen spiegelt die strukturellen Wachstumstreiber, 5G-Infrastrukturausbau, KI-fähige Mobilchips, Diversifizierung in Automotive offenbar noch nicht vollständig wider, weshalb das Modell mit 194,98 $ eine Sicherheitsmarge von über 15 % ausweist. Dieser Befund ist methodisch konsistent: Ein DCF-Modell, das Wachstum konservativ aus historischen Daten ableitet, wird Unternehmen mit hohen Markterwartungen systematisch als überbewertet einstufen und Unternehmen, deren Zukunftspotenzial der Markt noch nicht vollständig einpreist, als unterbewertet. Apple und QUALCOMM illustrieren genau diese zwei Seiten desselben Mechanismus.  
+
+<br>  
 
 ## 8 Bewertungsmodell FCFE - JPMorgan Chase & Co.  
 Zur Validierung des FCFE-Pfads wird die Bewertung am Beispiel von JPMorgan Chase & Co. (JPM) für das Geschäftsjahr FY2024 vollständig durchgerechnet. JPMorgan eignet sich als Beispiel, weil das Modell das Unternehmen über seine Branchenzugehörig-keit (Sector = Financial) automatisch dem FCFE-Pfad zuordnet und damit – anders als beim FCFF-basierten Apple-Beispiel in Kapitel 7 – die zweite Bewertungslogik des Modells exemplarisch zeigt. Alle Rohdaten stammen aus der Financial Modeling Prep API (FY2024, Summe der vier Quartale bzw. Bilanzstichtag 31.12.2024); Werte in Mio. USD, sofern nicht anders angegeben.  
