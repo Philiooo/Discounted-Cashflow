@@ -104,10 +104,39 @@ $$ Present Value =  CF/〖(1+r)〗^t $$
 
 Dabei ist r der Diskontierungszinssatz, der das Risiko und die Opportunitätskosten des eingesetzten Kapitals widerspiegelt. Für eine Folge von Zahlungsströmen über mehrere Perioden ergibt sich der Gesamtbarwert als Summe der einzelnen diskontierten Werte:  
 
-$$ PV_gesamt = ∑▒(CF_t)/(1+WACC)^t   für t = 1 bis n $$
+$$ PV_gesamt = ∑(CF_t)/(1+WACC)^   für t = 1 bis n $$  
 
 Diese Formel bildet das mathematische Fundament der DCF-Bewertung: Jeder zukünftige Free Cashflow wird individuell auf den heutigen Zeitpunkt abgezinst, und die Summe aller diskontierten Cashflows ergibt den Unternehmenswert. Der Diskontierungsfaktor 1/(1+r)^t nimmt mit wachsendem t exponentiell ab – weit in der Zukunft liegende Cashflows tragen daher strukturell weniger zum heutigen Unternehmenswert bei als nahe Cashflows. Dies erklärt, warum der Terminal Value – der alle Cashflows ab dem Ende des Planungszeitraums zusammenfasst – zwar einen großen nominalen Wert darstellt, sein Barwert jedoch durch den Diskontierungsfaktor erheblich komprimiert wird.  
 
+### 2.2	Bewertungsansätze in der Unternehmensbewertung  
+Zur Bestimmung des Unternehmenswerts existieren grundsätzlich zwei Ansätze: die intrinsische Bewertung und die relative Bewertung. Die intrinsische Bewertung leitet den Unternehmenswert aus den zukünftigen Free Cashflows eines Unternehmens ab und diskontiert diese mit einem risikoadäquaten Zinssatz – unabhängig von aktuellen Marktpreisen. Die relative Bewertung hingegen vergleicht ein Unternehmen anhand von Multiplikatoren (z. B. KGV oder EV/EBITDA) mit ähnlichen Unternehmen und leitet dar-aus eine Einschätzung ab, ob es im Marktvergleich über- oder unterbewertet ist. Im Rahmen dieser Arbeit bildet die intrinsische DCF-Methode die zentrale Bewertungs-grundlage; Multiples werden ergänzend zur Plausibilisierung herangezogen (vgl. Da-modaran, The Little Book of Valuation, 2024; Koller et al., 2020).  
+
+### 2.3	Investment Story  
+Ein zentrales Konzept der Unternehmensbewertung nach Aswath Damodaran ist die sogenannte „Investment Story" oder in seiner Terminologie: die Narrative. Damodaran geht davon aus, dass jede Bewertung auf einer wirtschaftlichen Geschichte basiert, die erklärt, wie ein Unternehmen künftig Umsätze, Gewinne und Cashflows generieren wird. Bewertungsmodelle bestehen daher nicht nur aus mathematischen Berechnun-gen, sondern aus der Übersetzung qualitativer Erwartungen in quantitative Annahmen, dem Übergang von Narrative to Numbers.
+Die Investment Story beschreibt, wodurch ein Unternehmen wächst, welche Wettbe-werbsvorteile bestehen und welche Risiken die zukünftige Entwicklung beeinflussen. Faktoren wie Marktpotenzial, Innovationsfähigkeit oder Skalierbarkeit wirken sich direkt auf zentrale Annahmen eines DCF-Modells aus, insbesondere auf Umsatzwachstum, Margen, Reinvestitionen und Kapitalkosten.
+Nach Damodaran ist eine Bewertung nur dann konsistent, wenn zwischen der erzähl-ten Unternehmensgeschichte (Narrative) und den verwendeten Zahlen (Numbers) ein logischer Zusammenhang besteht. Hohe Wachstumsraten müssen durch realistische Marktpotenziale begründet werden, während hohe Margen nachhaltige Wettbewerbs-vorteile voraussetzen. Eine Geschichte, die nicht durch die Zahlen gestützt wird oder umgekehrt Zahlen, die keine kohärente Geschichte erzählen, führt zu inkonsistenten Bewertungen.
+Die Investment Story unterscheidet sich zudem je nach Unternehmenstyp: Bei Wachs-tumsunternehmen (young growth companies) steht zukünftiges Marktpotenzial im Vor-dergrund, während bei reifen Unternehmen stabile Cashflows und Effizienzgewinne dominieren. Die Investment Story bildet damit die narrative Grundlage realistischer Be-wertungsannahmen und ist ein zentraler Bestandteil des DCF-Rahmens nach Damo-daran (vgl. Damodaran, The Little Book of Valuation, 2024; Damodaran, Narrative and Numbers, 2017, S. 12 ff.). Die Frage, inwieweit ein automatisiertes Modell diese narrati-ve Komponente abbilden kann, wird in Kapitel 9 kritisch reflektiert.  
+
+### 2.4	Zentrale Werttreiber  
+Ein zentrales Konzept der Unternehmensbewertung nach Aswath Damodaran ist die Reduktion komplexer Bewertungsmodelle auf wenige grundlegende Werttreiber. Der Unternehmenswert wird im Wesentlichen durch das Zusammenspiel von Wachstum, Profitabilität, Reinvestition und Risiko bestimmt (vgl. Damodaran, The Little Book of Valuation, 2024).  
+#### Wachstum (Growth)
+Das erwartete Wachstum eines Unternehmens stellt einen wesentlichen Einflussfaktor dar, da steigende Umsätze langfristig zu höheren Cashflows führen. Allerdings ist Wachstum nicht automatisch wertsteigernd. Entscheidend ist vielmehr, ob die erzielte Rendite auf das investierte Kapital (Return on Capital) über den Kapitalkosten liegt. Darüber hinaus ist zu berücksichtigen, dass hohe Wachstumsraten langfristig nicht dauerhaft aufrechterhalten werden können, sondern sich mit zunehmender Unterneh-mensgröße abschwächen.  
+#### Profitabilität (Margins)
+Die Profitabilität bestimmt, welcher Anteil der Umsätze in operative Gewinne und damit in Cashflows umgewandelt werden kann. Kennzahlen wie die Operating Margin geben Aufschluss über die Effizienz eines Unternehmens. Hohe Margen sind jedoch häufig nicht dauerhaft stabil, da sie Wettbewerb anziehen und langfristig unter Druck geraten können. Insbesondere bei Unternehmen mit hohen Investitionen in immaterielle Vermö-genswerte kann die ausgewiesene Profitabilität verzerrt sein, da entsprechende Aus-gaben oft als Kosten erfasst werden.  
+#### Reinvestitionen
+Die Reinvestition bildet die Grundlage für zukünftiges Wachstum. Unternehmen müssen Kapital einsetzen, um ihre Geschäftstätigkeit auszubauen. Dabei besteht ein enger Zusammenhang zwischen Wachstum, Reinvestitionsrate und Kapitalrendite, da sich das erwartete Wachstum näherungsweise als Produkt aus Reinvestitionsrate und Re-turn on Capital darstellen lässt.  
+#### Risiko (Cost of Capital)
+Das Risiko eines Unternehmens wird im DCF-Modell über den Diskontierungszinssatz berücksichtigt, in der Regel durch die gewichteten Kapitalkosten (Cost of Capital). Ein höheres Risiko führt zu einem höheren Diskontsatz und somit zu einem geringeren heutigen Unternehmenswert.
+Zusammenfassend hängt der Unternehmenswert maßgeblich davon ab, ob ein Unternehmen in der Lage ist, nachhaltige Überrenditen zu erzielen. Ein Mehrwert entsteht nur dann, wenn die erzielte Kapitalrendite dauerhaft über den Kapitalkosten liegt.  
+
+### 2.5	Intrinsische vs. relative Bewertung  
+Zur Bestimmung des Unternehmenswerts stehen zwei grundsätzliche Ansätze zur Ver-fügung, die sich in Wertbasis, Marktabhängigkeit und Aussagekraft unterscheiden. Die folgende Tabelle fasst die wesentlichen Unterschiede zusammen:  
+|                          | Intrinsische Bewertung (DCF)           | Relative Bewertung (Multiples)                |  
+|--------------------------|----------------------------------------|-----------------------------------------------|  
+| Wertbasis                | Zukünftige Cashflows                   | Marktpreise vergleichbarer Unternehmen        |  
+| Marktunabhängig          | Ja                                     | Nein – abhängig von Markt-bewertung der Peers |  
+| Unternehmensspezifisch   | Ja – Wachstum, Risiko, Kapitalstruktur | Eingeschränkt                                 |  
+| Einsatz in dieser Arbeit | Zentrale Methode                       | Ergänzend zur Plausibilisie-rung              |  
 
 
 
