@@ -108,7 +108,7 @@ $$ PV_gesamt = ∑(CF_t)/(1+WACC)^   für t = 1 bis n $$
 
 Diese Formel bildet das mathematische Fundament der DCF-Bewertung: Jeder zukünftige Free Cashflow wird individuell auf den heutigen Zeitpunkt abgezinst, und die Summe aller diskontierten Cashflows ergibt den Unternehmenswert. Der Diskontierungsfaktor 1/(1+r)^t nimmt mit wachsendem t exponentiell ab – weit in der Zukunft liegende Cashflows tragen daher strukturell weniger zum heutigen Unternehmenswert bei als nahe Cashflows. Dies erklärt, warum der Terminal Value – der alle Cashflows ab dem Ende des Planungszeitraums zusammenfasst – zwar einen großen nominalen Wert darstellt, sein Barwert jedoch durch den Diskontierungsfaktor erheblich komprimiert wird.  
 
-### 2.2	Bewertungsansätze in der Unternehmensbewertung  
+### 2.2	Bewertungsansätze in der Unternehmensbewertung 
 Zur Bestimmung des Unternehmenswerts existieren grundsätzlich zwei Ansätze: die intrinsische Bewertung und die relative Bewertung. Die intrinsische Bewertung leitet den Unternehmenswert aus den zukünftigen Free Cashflows eines Unternehmens ab und diskontiert diese mit einem risikoadäquaten Zinssatz – unabhängig von aktuellen Marktpreisen. Die relative Bewertung hingegen vergleicht ein Unternehmen anhand von Multiplikatoren (z. B. KGV oder EV/EBITDA) mit ähnlichen Unternehmen und leitet dar-aus eine Einschätzung ab, ob es im Marktvergleich über- oder unterbewertet ist. Im Rahmen dieser Arbeit bildet die intrinsische DCF-Methode die zentrale Bewertungs-grundlage; Multiples werden ergänzend zur Plausibilisierung herangezogen (vgl. Da-modaran, The Little Book of Valuation, 2024; Koller et al., 2020).  
 
 ### 2.3	Investment Story  
