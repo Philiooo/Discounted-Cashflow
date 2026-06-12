@@ -1,9 +1,5 @@
 # Unternehmensbewertung mit Hilfe der DCF-Methode nach Aswath Damodaran    
 
-WI-Projekt im Studiengang Wirtschaftsinformatik  
-an der Fakultät für Informatik und Ingenieurwissenschaften  
-der Technischen Hochschule Köln  
-
 <dr>
 
 ## Inhalt  
