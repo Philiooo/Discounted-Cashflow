@@ -69,7 +69,9 @@ der Technischen Hochschule Köln
   - [10.1 Zentrale Ergebnisse](#101-zentrale-ergebnisse)  
   - [10.2 Ausblick](#102-ausblick)  
 
-- [Literaturverzeichnis](#literaturverzeichnis)  
+- [Literaturverzeichnis](#literaturverzeichnis)
+
+<br>  
 
 ## 1 Einleitung  
 Die Bewertung von Unternehmen spielt eine zentrale Rolle für Investoren, Analysten und Unternehmen selbst. Sie bildet die Grundlage für Investitionsentscheidungen, stra-tegische Planungen sowie die Einschätzung von Chancen und Risiken am Kapital-markt. Im Mittelpunkt steht dabei die Frage, ob der aktuelle Marktpreis einer Aktie den tatsächlichen wirtschaftlichen Wert eines Unternehmens widerspiegelt.
@@ -88,6 +90,8 @@ Darüber hinaus soll die Aussagekraft der DCF-Methode kritisch reflektiert werde
 
 ### 1.3 Herangehensweise  
 Die Arbeit gliedert sich in zehn aufeinander aufbauende Kapitel. Zunächst werden in Kapitel 2 die theoretischen Grundlagen der DCF-Methode erläutert, von den zentralen Werttreibern über FCFF und WACC bis zum Terminal Value. Kapitel 3 definiert die für die Berechnung benötigten Basiskennzahlen mit ihren Formeln. Kapitel 4 beschreibt die Unternehmenstypen nach Damodaran und die Klassifikationslogik, die die Grundlage für die differenzierten Modellannahmen bildet. Kapitel 5 stellt den vollständigen DCF-Bewertungsablauf als allgemeines Rezept dar, von der Rohdatenerhebung bis zur Ab-leitung des fairen Aktienwertes. Kapitel 6 beschreibt die Datenbasis, das Datenbankde-sign der dcf_valuation_db sowie den dreiphasigen Verarbeitungsprozess. Kapitel 7 führt die Bewertung am konkreten Beispiel Apple Inc. (FY2024) durch und vergleicht das Ergebnis mit QUALCOMM als unterbewertetem Gegenbeispiel. Kapitel 8 ergänzt die FCFF-Bewertung durch ein vollständig durchgerechnetes FCFE-Beispiel am kon-kreten Fall JPMorgan Chase & Co. (FY2024) und validiert damit den zweiten Bewer-tungspfad des Modells. Kapitel 9 reflektiert kritisch die Grenzen der DCF-Methode. Die Arbeit schließt in Kapitel 10 mit einer Zusammenfassung der zentralen Ergebnisse und einem Ausblick auf das nachfolgende Praxisprojekt und die Bachelorarbeit. Ein durch-gängiges Anliegen ist dabei die Validierung des Modells: Die Klassifikationslogik wird über die Hauptbeispiele hinaus an weiteren S&P-500-Unternehmen überprüft (Kapitel 4), das Bewertungsergebnis wird durch den kontrastierenden Vergleichsfall QUAL-COMM eingeordnet (Kapitel 7), und beide Bewertungspfade werden an realen Unter-nehmen vollständig durchgerechnet (Apple und JPMorgan). Damit wird nicht nur die Konzeption, sondern auch die praktische Tragfähigkeit des regelbasierten Ansatzes belegt.  
+
+<br>  
 
 ## 2 Theoretische Grundlage  
 Die Einleitung hat gezeigt, dass die DCF-Methode trotz ihrer weiten Verbreitung mit erheblichen Herausforderungen verbunden ist. Um diese fundiert bearbeiten zu können, werden in diesem Kapitel die theoretischen Grundlagen erarbeitet, auf denen das ge-samte Bewertungsmodell aufbaut.  
@@ -177,6 +181,8 @@ Der FCFE hingegen bezeichnet den Cashflow, der nach Abzug von Zinsen, Tilgungen 
 
 In dieser Arbeit wird der FCFF-Ansatz verwendet. Er bietet gegenüber dem FCFE-Ansatz einen praktischen Vorteil: Da die Kapitalstruktur ausschließlich im WACC berücksichtigt wird und nicht direkt in die Cashflow-Berechnung einfließt, ist das Modell robuster gegenüber Schwankungen in der Verschuldung eines Unternehmens. Insbesondere bei Unternehmen mit variierender Kapitalstruktur – etwa in Wachstumsphasen – liefert der FCFF-Ansatz stabilere und besser vergleichbare Ergebnisse. Damodaran empfiehlt den FCFF-Ansatz ausdrücklich für Fälle, in denen die Kapitalstruktur eines Unternehmens noch nicht als stabil betrachtet werden kann (vgl. Damodaran, The Little Book of Valuation, 2024).  
 
+<br>  
+
 ## 3	Basiskennzahl für die DCF-Berechnung  
 ### 1 Revenue  
 Revenue (Umsatz) bezeichnet die Bruttoeinnahmen aus dem Verkauf von Produkten oder Dienstleistungen, die nach dem Prinzip der periodengerechten Abgrenzung zum Zeitpunkt des Verkaufs und nicht erst bei tatsächlichem Zahlungseingang erfasst werden. Er bildet für Damodaran das fundamentale Fundament jeder Bewertung, da alle Prognosen für zukünftige Gewinne und Cashflows zwingend mit der Schätzung der Erlöse beginnen müssen.  
@@ -254,7 +260,7 @@ Das Net Income (Jahresüberschuss) bezeichnet den Gewinn eines Unternehmens nach
 ### 16 Return on Equity (ROE)  
 Der Return on Equity (ROE) misst die Rentabilität des eingesetzten Eigenkapitals und gibt an, wie effizient ein Unternehmen das Kapital seiner Eigentümer einsetzt, um Gewinne zu erzielen. Im FCFE-Pfad tritt der ROE an die Stelle des ROC aus dem FCFF-Modell. Er wird als Verhältnis des Jahresüberschusses zum Buchwert des Eigenkapitals des Vorjahres berechnet:  
 
-$$ ROE =  (Net Income)/(BV Eigenkapital (t-1))$$  
+$$ ROE =  (Net Income)/(BV Eigenkapital (t-1)) $$  
 
 Analog zum ROC im FCFF-Modell bildet der ROE gemeinsam mit der Equity Reinvestment Rate den zentralen Werttreiber des eigenkapitalbasierten Wachstums. Ein Unternehmen schafft nur dann zusätzlichen Wert für seine Aktionäre, wenn der ROE die Cost of Equity übersteigt (vgl. Damodaran, The Little Book of Valuation, 2024).  
 
@@ -290,7 +296,7 @@ Dabei ist r_f der risikofreie Zinssatz, β das systematische Risiko der Aktie un
 ### 21 Cost of Debt after-tax  
 Die Cost of Debt after-tax bezeichnen die effektiven Kosten des Fremdkapitals nach Berücksichtigung des steuerlichen Zinsabzugs. Da Zinsaufwendungen in den meisten Steuersystemen steuerlich absetzbar sind, verringert sich die effektive Belastung für das Unternehmen. Die Formel lautet:  
 
-$$ Cost of Debt (after-tax) = (RiskFree Rate + Default Spread) × (1 - Steuersatz)$$  
+$$ Cost of Debt (after-tax) = (RiskFree Rate + Default Spread) × (1 - Steuersatz) $$  
 
 Durch den Steuervorteil sind Fremdkapitalkosten in der Regel günstiger als Eigenkapitalkosten, was zu einer bevorzugten Nutzung von Fremdkapital in der Kapitalstruktur führen kann. In der WACC-Berechnung werden die Fremdkapitalkosten stets nach Steuern verwendet, um diesen Vorteil korrekt abzubilden.  
 
@@ -350,7 +356,7 @@ Ein ROC_stable, der dem WACC entspricht, impliziert, dass jede weitere Investiti
 ### 29 g_stable (stabile Wachstumsrate)  
 Die stabile Wachstumsrate (g_stable) bezeichnet die ewige Wachstumsrate, die im Terminal Value angesetzt wird, nachdem das Unternehmen in eine reife Wachstumsphase übergegangen ist. Sie muss langfristig nachhaltig und konsistent mit dem Wachstum der Gesamtwirtschaft sein. Nach Damodaran darf g_stable die Wachstumsrate der Volkswirtschaft, in der das Unternehmen tätig ist, nicht übersteigen – in der Praxis wird häufig der risikofreie Zinssatz als natürliche Deckelung herangezogen:  
 
-$$ g_stable = MIN(RiskFreeRate ; g_fundamental) $$  
+$$ g_stable = MIN(RiskFree Rate ; g_fundamental) $$  
 
 Eine zu hoch angesetzte stabile Wachstumsrate führt zu einer erheblichen Überbewertung des Terminal Value und damit des gesamten Unternehmenswertes. Grundsätzlich dient das fundamentale Wachstum g = Reinvestitionsrate × ROC als Anker für g_stable. In Fällen, in denen die Reinvestitionsrate im Basisjahr negativ ist, etwa weil die Abschreibungen die Investitionen übersteigen und zugleich Working Capital freigesetzt wird, ergibt das fundamentale g einen negativen Wert, der als ewige Wachstumsrate ökonomisch unplausibel wäre. Ein dauerhaft fortbestehendes, profitables Unternehmen kann nicht mit einer negativen Wachstumsrate in die Ewigkeit fortgeschrieben werden. In diesen Fällen wird daher ersatzweise das historische Umsatzwachstum als Anker verwendet, das Damodaran ebenfalls als zulässigen Ausgangspunkt für die Wachstumsprognose nennt (vgl. Damodaran, The Little Book of Valuation, 2024). Die Deckelung durch den risikofreien Zins bleibt in beiden Fällen erhalten, sodass g_stable die natürliche Obergrenze nie überschreitet.  
 
@@ -414,6 +420,21 @@ Debt bezeichnet die verzinslichen Verbindlichkeiten eines Unternehmens gegenübe
 ### 40 Diluted Shares (verwässerte Aktienanzahl)  
 Diluted Shares bezeichnet die Gesamtzahl der Aktien unter Berücksichtigung aller potenziell ausstehenden Wertpapiere, die in Aktien umgewandelt werden könnten, insbesondere Mitarbeiteroptionen, Wandelanleihen und Warrants. Sie ist damit größer als die Basic Shares Outstanding, welche nur die tatsächlich ausgegebenen Aktien zählt. Damodaran empfiehlt die Verwendung der verwässerten Aktienanzahl für die Berechnung des fairen Werts je Aktie, da sie den potenziellen Verwässerungseffekt auf bestehende Aktionäre abbildet. Im vorliegenden Modell wird die verwässerte Aktienanzahl als praktikable Näherung verwendet (vgl. Damodaran, The Little Book of Valuation, 2024).  
 
+<br>  
+
+## 4 Unternehmenstypen nach Damodaran  
+Die in Kapitel 2 erarbeiteten Werttreiber, Wachstum, Profitabilität, Reinvestition und Risiko, entwickeln sich je nach Unternehmensphase grundlegend unterschiedlich. Damodaran unterscheidet Unternehmen anhand ihres Entwicklungsstadiums im Lebenszyklus, von jungen Wachstumsunternehmen mit negativen Cashflows bis hin zu schrumpfenden Unternehmen, bei denen der Restwert dominiert. Diese Einordnung ist kein rein theoretisches Konstrukt, sondern hat direkte Auswirkungen auf die Modellierung: Je nach Unternehmenstyp verschieben sich Wachstumsannahmen, Margenentwicklung und Reinvestitionsbedarf erheblich.
+Neben den vier lebenszyklusbasierten Typen beschreibt Damodaran auch Cyclical Companies, Unternehmen, deren Ergebnisse stark mit dem Konjunkturzyklus schwan-ken, wie etwa Automobil- oder Stahlhersteller. Da die zuverlässige Erkennung dieses Typs voraussetzt, dass zyklische Schwankungen von strukturellen Trends unterschieden werden können, wird er im Modell nicht umgesetzt (siehe Kapitel 9.4).
+Die nachfolgende Tabelle gibt einen Überblick über alle sechs Unternehmenstypen. Die Spalte „Bedingung" beschreibt die IF-Logik, anhand derer ein Unternehmen im Modell automatisch einem Typ zugeordnet wird.  
+
+| Typ | Merkmale | Bewertungsfokus | Beispiel |  
+|-----|----------|-----------------|----------|  
+| Young Growth | Sehr hohes Umsatzwachstum, negatives EBIT, hohe Reinvestitionen, hohe Unsicherheit | Zukünftige Cashflows, Skalierbarkeit, Terminal Value, Failure Risk | Rivian Automotive |  
+| Growth | Starkes Wachstum, steigende Margen, erste Profitabilität, hohe Reinvestitionen | Wachstumspotenzial, zukünftige Margen, nachhaltige Cashflows | NVIDIA |  
+| Mature | Stabile Umsätze, hohe Margen, positive Cashflows, geringes Risiko | Nachhaltige Cashflows, Kapitalallokation, DCF | Apple |  
+| Declining | Sinkende Umsätze, schrumpfende Margen, geringe Reinvestitionen | Restwert, Liquidationswert, Distress-Risiko | Intel |  
+| Financial | Stark reguliert, Schulden als „Rohstoff“, Ertrag aus Zinsmarge und Provisionen | FCFE oder DDM statt FCFF, normalisierte Gewinne | JPMorgan |  
+| Cyclical (nicht im Modell umgesetzt) | Stark schwankende Umsätze und Gewinne, konjunkturabhängig | FCFE, Dividenden, ROE | BMW |  
 
 
 
