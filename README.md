@@ -99,9 +99,13 @@ Dabei spielen drei zentrale Komponenten eine Rolle: die Höhe der erwarteten Cas
 Ein wesentliches Merkmal der DCF-Bewertung ist die explizite Berücksichtigung des Zeitwerts des Geldes. Dieser besagt, dass ein Euro heute mehr wert ist als ein Euro in der Zukunft, da das heute verfügbare Kapital investiert werden kann und somit eine Rendite erwirtschaftet. Um zukünftige Zahlungsströme vergleichbar zu machen, wer-den diese daher mit einem Diskontierungszinssatz auf den heutigen Zeitpunkt abge-zinst.
 Ein weiterer zentraler Aspekt ist die Berücksichtigung von Risiko. Unsichere Cash-flows werden stärker diskontiert als sichere, sodass Unternehmen mit hohem Risiko einen geringeren heutigen Wert aufweisen als vergleichbare Unternehmen mit stabilen und vorhersehbaren Zahlungsströmen. Damodaran betont dabei ausdrücklich, dass der Diskontierungszinssatz das gesamte Risiko eines Unternehmens widerspiegeln muss, also sowohl das operative Geschäftsrisiko als auch ggf. das finanzielle Risiko durch Verschuldung.
 Das Prinzip des Zeitwerts des Geldes lässt sich formal präzise ausdrücken. Der Bar-wert (Present Value) eines zukünftigen Zahlungsstroms CF, der zum Zeitpunkt t erwar-tet wird, ergibt sich als:  
-Present Value =  CF/〖(1+r)〗^t   
+
+$$ Present Value =  CF/〖(1+r)〗^t $$  
+
 Dabei ist r der Diskontierungszinssatz, der das Risiko und die Opportunitätskosten des eingesetzten Kapitals widerspiegelt. Für eine Folge von Zahlungsströmen über mehrere Perioden ergibt sich der Gesamtbarwert als Summe der einzelnen diskontierten Werte:  
-PV_gesamt = ∑▒(CF_t)/(1+WACC)^t   für t = 1 bis n  
+
+$$ PV_gesamt = ∑▒(CF_t)/(1+WACC)^t   für t = 1 bis n $$
+
 Diese Formel bildet das mathematische Fundament der DCF-Bewertung: Jeder zukünftige Free Cashflow wird individuell auf den heutigen Zeitpunkt abgezinst, und die Summe aller diskontierten Cashflows ergibt den Unternehmenswert. Der Diskontierungsfaktor 1/(1+r)^t nimmt mit wachsendem t exponentiell ab – weit in der Zukunft liegende Cashflows tragen daher strukturell weniger zum heutigen Unternehmenswert bei als nahe Cashflows. Dies erklärt, warum der Terminal Value – der alle Cashflows ab dem Ende des Planungszeitraums zusammenfasst – zwar einen großen nominalen Wert darstellt, sein Barwert jedoch durch den Diskontierungsfaktor erheblich komprimiert wird.  
 
 
