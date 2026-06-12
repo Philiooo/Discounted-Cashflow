@@ -488,7 +488,7 @@ Aus den Rohdaten werden alle für das Modell notwendigen Kennzahlen abgeleitet. 
 | Invested Capital (t-1) | $$\text{BV Equity}_{t-1} + \text{Debt}_{t-1} - \text{Cash}_{t-1}$$ | Eingesetztes Kapital des Vorjahres als ROC-Basis |  
 | After-Tax EBIT | $$\text{EBIT} \cdot (1 - \text{Steuersatz})$$ | Operatives Ergebnis nach Steuern; schuldenfreie Sicht |  
 | ROC | $$\frac{\text{After-Tax EBIT}}{\text{Invested Capital}_{t-1}}$$ | Kapitalrendite; Effizienz des eingesetzten Kapitals |  
-| Netto-Reinvestition | $$\text{CapEx} - \text{D\&A} + \Delta \text{Working Capital}$$ | Tatsächlich gebundenes Kapital für künftiges Wachstum |  
+| Netto-Reinvestition | $$\text{CapEx} - \text{D\A} + \Delta \text{Working Capital}$$ | Tatsächlich gebundenes Kapital für künftiges Wachstum |  
 | Reinvestitionsrate | $$\frac{\text{Reinvestition}}{\text{After-Tax EBIT}}$$ | Anteil des Gewinns, der reinvestiert wird |  
 | FCFF (Basisjahr) | $$\text{After-Tax EBIT} \cdot (1 - \text{Reinvestitionsrate})$$ | Freier Cashflow; Ausgangswert der Projektion |  
 | Fundamentales Wachstum g | $$\text{Reinvestitionsrate} \cdot \text{ROC}$$ | Nachhaltiges Wachstum als Ankerpunkt |  
