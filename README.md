@@ -89,7 +89,7 @@ Die Arbeit gliedert sich in zehn aufeinander aufbauende Kapitel. Zunächst werde
 
 <br>  
 
-## 2 Theoretische Grundlage  
+## 2 Theoretische Grundlagen   
 Die Einleitung hat gezeigt, dass die DCF-Methode trotz ihrer weiten Verbreitung mit erheblichen Herausforderungen verbunden ist. Um diese fundiert bearbeiten zu können, werden in diesem Kapitel die theoretischen Grundlagen erarbeitet, auf denen das ge-samte Bewertungsmodell aufbaut.  
 
 ### 2.1 Grundprinzip der Discounted-Cashflow-Bewertung  
