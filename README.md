@@ -436,6 +436,79 @@ Die nachfolgende Tabelle gibt einen Überblick über alle sechs Unternehmenstype
 | Financial | Stark reguliert, Schulden als „Rohstoff“, Ertrag aus Zinsmarge und Provisionen | FCFE oder DDM statt FCFF, normalisierte Gewinne | JPMorgan |  
 | Cyclical (nicht im Modell umgesetzt) | Stark schwankende Umsätze und Gewinne, konjunkturabhängig | FCFE, Dividenden, ROE | BMW |  
 
+Die Zuordnung eines Unternehmens zu einem Unternehmenstyp erfolgt im Modell au-tomatisch über eine mehrstufige IF-Abfrage. Die folgende Tabelle zeigt die zugrundeliegende Bedingungslogik je Typ sowie konkrete Kennzahlen eines Beispielunterneh-mens, das die jeweiligen Bedingungen erfüllt. Die Schwellenwerte orientieren sich an den in Kapitel 3 definierten Kriterien nach Damodaran.  
+
+| Typ | Abgrenzungslogik | Rev. Growth | EBIT-Marge | Beta | FCFF | Unternehmen |  
+|-----|------------------|-------------|------------|------|------|-------------|  
+| Young Growth | Rev. Growth > 20% AND EBIT < 0 | +27% | -93% | 2,8 | negativ | Rivian |  
+| Growth | Rev. Growth > 10% AND EBIT > 0 | +122% | +54,7% | 1,7 | Positiv | NVIDIA |  
+| Mature | 0% ≤ Rev. Growth ≤ 10% AND FCFF > 0 | +2% | 31,5% | 1,2 | Positiv | Apple |  
+| Declining | Rev. Growth < 0% | -2% | -36,5% | 1,0 | Negativ | Intel |  
+| Financial | Sector = Financial | - | - | - | - | JPMorgan |  
+
+Die Klassifikation erfüllt im Modell zwei Funktionen: Die Branchenzugehörigkeit (Financial vs. nicht-financial) steuert die Wahl des Bewertungspfads, Finanzunternehmen werden über den FCFE-Pfad bewertet (Kapitel 5.2), alle übrigen über den FCFF-Pfad (Kapitel 5.1). Die lebenszyklusbasierte Einordnung (Young Growth, Growth, Mature, Declining) dient darüber hinaus der Interpretation der Bewertungsergebnisse und der Einschätzung der Modellgrenzen in Kapitel 9. Dass diese Logik zuverlässig funktioniert, zeigt die folgende Validierung: Um die Klassifikationslogik über Apple und QUALCOMM hinaus zu überprüfen, wurden vier weitere Unternehmen aus dem S&P 500 manuell getestet. Alle Kennzahlen beziehen sich auf das Geschäftsjahr FY2024 und stammen aus der Financial Modeling Prep API (vgl. Financial Modeling Prep). Microsoft (MSFT) weist in FY2024 ein Umsatzwachstum von 15,7 % und ein positives EBIT auf, gemäß der IF-Logik (Rev. Growth > 10 % AND EBIT > 0) klassifiziert das Modell Microsoft korrekt als Growth Company. Dies ist inhaltlich plausibel: Microsoft wächst durch Azu-re und AI-Dienste strukturell stärker als ein typisches Mature-Unternehmen und reinvestiert entsprechend. Nvidia (NVDA) mit einem Umsatzwachstum von 122 % und positivem EBIT erfüllt dieselbe Bedingung und wird ebenfalls als Growth klassifiziert – korrekt, da Nvidia trotz enormer Profitabilität noch stark in Kapazitäten investiert. Rivian Automotive (RIVN) mit negativem EBIT und hohem Umsatzwachstum wird korrekt als Young Growth eingestuft – konsistent mit der Einordnung in Tabelle 4.1, die Rivian bereits als Referenzbeispiel für diesen Typ nennt. Intel (INTC) schließlich, mit negativem Umsatzwachstum in FY2024, fällt unter die Declining-Bedingung (Rev. Growth < 0 %) – ebenfalls konsistent mit der Klassifikation in Tabelle 4.1. Alle vier Klassifikationen entsprechen der erwarteten Einordnung und bestätigen, dass die IF-Logik auch außerhalb der Hauptbeispiele zuverlässig funktioniert. Die genannten Wachstumsraten und EBIT-Werte entstammen den FY2024-Abschlüssen der jeweiligen Unternehmen, bezogen über FMP (vgl. Financial Modeling Prep; Stand: 08.04.2026).  
+
+<br>  
+
+## 5 DCF-Bewertung  
+Dieses Kapitel beschreibt den vollständigen Ablauf einer DCF-Bewertung nach Damodaran als allgemeines Rezept – ohne konkrete Unternehmenszahlen. Ziel ist es, den Rechenweg so darzustellen, dass er auf jedes börsennotierte Unternehmen angewendet werden kann. Die Durchführung am konkreten Beispiel Apple erfolgt in Kapitel 7. Der Bewertungsweg hängt dabei von der Branchenzugehörigkeit ab: Für nicht-finanzielle Unternehmen wird FCFF verwendet (5.1), für Finanzunternehmen FCFE (5.2). Die automatische Zuordnung erfolgt auf Basis der in Kapitel 4 definierten IF-Logik.  
+
+### 5.1 Bewertung nicht finanzieller Unternehmen (FCFF)  
+Ergibt die Klassifikation, dass es sich um ein nicht-finanzielles Unternehmen handelt (Sector ≠ Financial), wird es über den FCFF-Pfad bewertet. Dieser Ansatz bildet den Standardfall des Modells und gilt für alle Unternehmen außerhalb des Finanzsektors. Bewertungsgröße ist der Free Cashflow to Firm (FCFF), der den Kapitalgebern insge-samt zur Verfügung steht und mit den gewichteten Kapitalkosten (WACC) diskontiert wird; das Ergebnis ist zunächst der Enterprise Value, aus dem über die Korrektur um nicht-operatives Vermögen und Schulden der Equity Value und schließlich der faire Aktienkurs abgeleitet wird. Die folgenden Abschnitte zeigen den hierfür erforderlichen Rechenweg in fünf Schritten: von der Erhebung der Rohdaten über die Eigenberechnung der Kennzahlen und die Projektion der Cashflows bis zur Terminal-Value-Berechnung und der Ableitung des fairen Aktienwertes. Die Durchführung am konkre-ten Beispiel Apple folgt in Kapitel 7.  
+
+#### 5.1.1 Rohdaten erheben  
+Den Ausgangspunkt bilden historische Finanzdaten aus der Gewinn- und Verlustrechnung, der Bilanz und dem Cashflow-Statement. Benötigt werden mindestens die Werte des letzten abgeschlossenen Geschäftsjahres sowie für die ROC-Berechnung, die Bilanzwerte des Vorjahres. Die folgende Tabelle zeigt die benötigten Eingabegrößen.  
+
+| Kennzahl | Verwendung |  
+|----------|------------|  
+| Revenue (t und t-1) | Historisches Umsatzwachstum g |  
+| EBIT / Operating Income | After-Tax EBIT, Wachstum, FCFF |  
+| Income Tax Expense | Effektiver Steuersatz t |  
+| Income Before Tax | Effektiver Steuersatz t |  
+| Interest Expense (brutto) | Zinsdeckungsgrad ICR |  
+| CapEx | Netto-Reinvestition |  
+| Depreciation & Amortization (D&A) | Netto-Reinvestition |  
+| Δ Working Capital | Netto-Reinvestition |  
+| BV Eigenkapital (t und t-1) | Invested Capital |  
+| Total Debt (t und t-1) | Invested Capital, WACC |  
+| Cash & Equivalents (t und t-1) | Invested Capital, Equity Value |  
+| Market Capitalization | WACC-Gewichtung |  
+| Beta (levered) | Cost of Equity (CAPM) |  
+| Risikofreier Zinssatz (Risk-Free Rate) | CAPM, g_stable-Deckelung |  
+| Equity Risk Premium (ERP) | CAPM |  
+| Long-Term Investment | Nicht-operatives Vermögen |  
+| Short-Term Investment | Nicht-operatives Vermögen |  
+
+#### 5.1.2 Kennzahlen berechnen  
+Aus den Rohdaten werden alle für das Modell notwendigen Kennzahlen abgeleitet. Diese Eigenberechnungen bilden die Grundlage für die spätere Projektion. Die Formeln entsprechen unmittelbar den Definitionen aus Kapitel 3.  
+
+| Kennzahl | Formel | Bedeutung |  
+|----------|--------|-----------|  
+| Steuersatz | $$\frac{\text{Tax Expense}}{\text{Income Before Tax}}$$ | Effektiver Steuersatz; bereinigt EBIT um Steuerlast |  
+| Invested Capital (t-1) | $$\text{BV Equity}_{t-1} + \text{Debt}_{t-1} - \text{Cash}_{t-1}$$ | Eingesetztes Kapital des Vorjahres als ROC-Basis |  
+| After-Tax EBIT | $$\text{EBIT} \cdot (1 - \text{Steuersatz})$$ | Operatives Ergebnis nach Steuern; schuldenfreie Sicht |  
+| ROC | $$\frac{\text{After-Tax EBIT}}{\text{Invested Capital}_{t-1}}$$ | Kapitalrendite; Effizienz des eingesetzten Kapitals |  
+| Netto-Reinvestition | $$\text{CapEx} - \text{D\&A} + \Delta \text{Working Capital}$$ | Tatsächlich gebundenes Kapital für künftiges Wachstum |  
+| Reinvestitionsrate | $$\frac{\text{Reinvestition}}{\text{After-Tax EBIT}}$$ | Anteil des Gewinns, der reinvestiert wird |  
+| FCFF (Basisjahr) | $$\text{After-Tax EBIT} \cdot (1 - \text{Reinvestitionsrate})$$ | Freier Cashflow; Ausgangswert der Projektion |  
+| Fundamentales Wachstum g | $$\text{Reinvestitionsrate} \cdot \text{ROC}$$ | Nachhaltiges Wachstum als Ankerpunkt |  
+| Historisches Umsatzwachstum g | $$\frac{\text{Revenue}_t - \text{Revenue}_{t-1}}{\text{Revenue}_{t-1}}$$ | Historisches Wachstum als Ankerpunkt |  
+| Cost of Equity | $$\text{Risk-Free Rate} + \beta \cdot ERP$$ | Mindestrendite der Eigenkapitalgeber (CAPM) |  
+| ICR | $$\frac{\text{EBIT}}{\text{Zinsaufwand}}$$ | Zinsdeckungsgrad; Basis für synthetisches Rating |  
+| Default Spread | Damodaran ICR-Tabelle | Kreditrisikoaufschlag abhängig von ICR-Klasse |  
+| Cost of Debt | $$(\text{Risk-Free Rate} + \text{Default Spread}) \cdot (1 - \text{Steuersatz})$$ | Fremdkapitalkosten nach Steuern |  
+| Eigenkapitalquote | $$\frac{\text{Market Cap}}{\text{Market Cap} + \text{Debt}}$$ | Berechnung WACC |  
+| Fremdkapitalquote | $$1 - \text{Eigenkapitalquote}$$ | Berechnung WACC |
+| WACC | $$\text{EK-Quote} \cdot \text{Cost of Equity} + \text{FK-Quote} \cdot \text{Cost of Debt}$$ | Gewichteter Diskontierungszinssatz (Marktwerte) |  
+| g_stable | $$\min(\text{Risk-Free Rate}, g_{\text{fundamental}})$$ | Ewige Wachstumsrate; gedeckelt durch risikofreien Zins |  
+| ROC_stable | $$\min(\text{ROIC}, \text{WACC} + 5\%)$$ | Kapitalrendite in der stabilen Phase |  
+| Reinvestitionsrate_stable | $$\frac{g_{\text{stable}}}{\text{ROC}_{\text{stable}}}$$ | Reinvestitionsrate in der stabilen Phase |  
+| Cost of Equity_stable | $$\text{Risk-Free Rate} + \beta_{\text{stable}} \cdot ERP \; (\beta=1{,}0)$$ | Eigenkapitalkosten der stabilen Phase |  
+| WACC_stable | $$\text{EK-Quote} \cdot \text{Cost of Equity} + \text{FK-Quote} \cdot \text{Cost of Debt}$$ | WACC der stabilen Phase |  
+| Nicht-operatives Vermögen | $$\text{Cash} + \text{Short-Term Investments} + \text{Long-Term Investments}$$ | Später zum Equity Value addiert |  
+
+
+
 
 
 
