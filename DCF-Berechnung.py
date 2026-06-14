@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 DCF-Bewertung nach Damodaran »The Little Book of Valuation«
 Repliziert die Excel-Datei Beispiel_DCF_AAPL.xlsx und ergaenzt den
@@ -33,33 +32,93 @@ import os
 import sys
 import json
 import zipfile
+import statistics
 
-# ----------------------------------------------------------------------------
-# Konfiguration
+# ============================================================================
+# KONFIGURATION
+# ============================================================================
+# Alle festen Modellparameter ("blaue Inputs" der Excel) sind hier zentral
+# gesammelt und einzeln erklaert, damit nachvollziehbar ist, woher jeder Wert
+# stammt. Die Werte entsprechen den im WI-Projekt (Kapitel 3) dokumentierten
+# Damodaran-Annahmen.
 # ----------------------------------------------------------------------------
 SP_ZIP     = os.environ.get("SP_ZIP",     "SP_2026-01-09.zip")
 RATIOS_ZIP = os.environ.get("RATIOS_ZIP", "ratios_and_metrics.zip")
 
-# Damodaran-Annahmen (blaue Inputs der Excel: B23, B24, B28, B29)
-RF_DEFAULT   = 0.0375   # B23: risikofreier Zins (US 10J Treasury)
-ERP_DEFAULT  = 0.0453   # B24: Equity Risk Premium (Damodaran implied)
-BETA_STABLE  = 1.0      # B28: Beta in stabiler Phase
-WD_STABLE    = 0.10     # B29: Fremdkapitalquote in stabiler Phase
+# --- Damodaran-Kapitalmarktannahmen (Excel B23, B24, B28, B29) --------------
+# RF_DEFAULT  : Risikofreier Zins. Naeherung ueber die Rendite 10-jaehriger
+#               US-Treasuries. Quelle/Stand siehe WI-Projekt Kap. 3
+#               ("Risikofreier Zinssatz"). Wird je Bewertungsstichtag gesetzt.
+RF_DEFAULT   = 0.0375
+# ERP_DEFAULT : Equity Risk Premium. Von Damodaran implizit aus aktuellen
+#               S&P-500-Marktpreisen zurueckgerechneter Wert (USA, Stand
+#               Januar 2025), regelmaessig aktualisiert auf damodaran.com.
+#               Siehe WI-Projekt Kap. 3 ("Equity Risk Premium").
+ERP_DEFAULT  = 0.0453
+# BETA_STABLE : Beta in der stabilen Phase. Annahme nach Damodaran, dass ein
+#               reifes Unternehmen risikoseitig zum Marktdurchschnitt
+#               (beta = 1,0) konvergiert. Siehe WI-Projekt Kap. 3 ("Beta_stable").
+BETA_STABLE  = 1.0
+# WD_STABLE   : Fremdkapitalquote in der stabilen Phase (FALLBACK-Annahme).
+#               Nach Damodaran wird die FK-Quote in der stabilen Phase auf den
+#               BRANCHENDURCHSCHNITT angehoben (3M-Beispiel: 8,48 % -> 20 %),
+#               weil reife Unternehmen weniger riskant sind und mehr Fremd-
+#               kapital tragen koennen. Dieser Branchenwert wird im Modell
+#               primaer ueber branchen_fremdkapitalquote() aus den Peers
+#               desselben Sektors berechnet. Der hier gesetzte Wert von 10 %
+#               dient NUR als Fallback, falls fuer eine Branche zu wenige Peers
+#               vorliegen; er wird in type_adjustments() typspezifisch
+#               verfeinert (Growth/Young Growth 5 %, Declining 20 %).
+WD_STABLE    = 0.10
+# MIN_PEERS_BRANCHE : Mindestanzahl an Peer-Unternehmen mit verwertbaren Daten,
+#               ab der ein berechneter Branchendurchschnitt als belastbar gilt.
+#               Wird die Schwelle unterschritten, faellt das Modell auf den
+#               typspezifischen Fallback (type_adjustments / WD_STABLE) zurueck.
+MIN_PEERS_BRANCHE = 5
+# BRANCHEN_METHODE : Aggregationsmethode fuer den Branchendurchschnitt.
+#               "median"     -> Median der unternehmensindividuellen FK-Quoten.
+#                               DEFAULT: robust gegen Ausreisser (z. B. einzelne
+#                               extrem verschuldete Unternehmen), was in einem
+#                               automatisierten Modell ohne manuelle Daten-
+#                               bereinigung entscheidend ist. Damodaran bereinigt
+#                               seine Branchendaten haendisch; im regelbasierten
+#                               Modell uebernimmt der Median diese Robustheit.
+#               "aggregiert" -> Summe(Debt) / Summe(MarketCap + Debt) der Branche
+#                               (Damodarans wertgewichtete Methodik; reagiert
+#                               jedoch empfindlich auf einzelne Ausreisser).
+BRANCHEN_METHODE = "median"
+# PROJECTION_YEARS : Expliziter Prognosehorizont. Damodaran empfiehlt 10 Jahre
+#               als Standard; jenseits davon dominiert der Terminal Value.
+#               Siehe WI-Projekt Kap. 5.1.3.
 PROJECTION_YEARS = 10
 
-# FCFE-spezifische stabile Annahmen
-ROE_STABLE_SPREAD = 0.05   # ROE_stable = MIN(ROE, Cost_of_Equity_stable + 5%)
+# --- Stabile-Phase-Deckelungen (Ueberrenditen sind nicht ewig haltbar) ------
+# ROC_STABLE_SPREAD : Aufschlag auf den WACC als Obergrenze fuer ROC_stable.
+#               Damodaran nennt im "Little Book of Valuation" einen Korridor
+#               von 4-5 % als nachhaltiges Mass fuer Ueberrenditen; das Modell
+#               waehlt konservativ den oberen Rand (5 %). FCFF-Pfad.
+ROC_STABLE_SPREAD = 0.05
+# ROE_STABLE_SPREAD : Analoge Obergrenze fuer ROE_stable im FCFE-Pfad:
+#               ROE_stable = MIN(ROE, Cost_of_Equity_stable + 5 %).
+ROE_STABLE_SPREAD = 0.05
 
-# Sektoren, die als "Financial" klassifiziert werden
+# --- Sektoren, die als "Financial" klassifiziert werden ---------------------
 FINANCIAL_SECTORS = {
     "financial services", "banking", "insurance", "banks",
     "asset management", "capital markets", "financial",
 }
 
+# --- Cache fuer berechnete Branchendurchschnitte ----------------------------
+# Schluessel: Sektor (lowercase). Wert: (fk_quote_oder_None, n_peers).
+# Verhindert, dass das Branchen-Universum bei jeder Einzelbewertung neu aus
+# der ZIP gelesen wird (analog zum Caching-Gedanken der computed_inputs-
+# Collection im WI-Projekt).
+_BRANCHEN_CACHE = {}
 
-# ----------------------------------------------------------------------------
-# ZIP-Hilfsfunktionen
-# ----------------------------------------------------------------------------
+
+# ============================================================================
+# ZIP-HILFSFUNKTIONEN
+# ============================================================================
 def _read_json(zip_path: str, entry: str):
     with zipfile.ZipFile(zip_path) as z:
         with z.open(entry) as f:
@@ -98,18 +157,133 @@ def _available_years(records: list) -> list:
     return sorted([int(y) for y, c in counts.items() if c >= 4], reverse=True)
 
 
+# ============================================================================
+# BRANCHENDURCHSCHNITT FREMDKAPITALQUOTE (Damodaran: FK-Quote_stable)
+# ============================================================================
+# Methodik nach Damodaran, "The Little Book of Valuation":
+#   In der stabilen Phase wird die Fremdkapitalquote nicht aus der aktuellen
+#   Kapitalstruktur fortgeschrieben, sondern auf den Branchendurchschnitt
+#   angehoben. Beispiel 3M: Anhebung von 8,48 % (Hochwachstum) auf den
+#   Industriedurchschnitt von 20 % (stabile Phase). Begruendung: Reife
+#   Unternehmen sind weniger riskant und tragen typischerweise mehr Fremd-
+#   kapital (analog zur Beta-Anpassung Richtung 1,0).
+#
+# Umsetzung im Modell:
+#   Da der zugrunde liegende Datensatz auf die S&P-500-Unternehmen begrenzt
+#   ist, wird der Branchendurchschnitt aus den Peers desselben Sektors INNERHALB
+#   des Datensatzes berechnet. Das ist eine sehr gute Naeherung an Damodarans
+#   globalen Branchenschnitt fuer US-Large-Caps. Es werden konsequent
+#   MARKTWERTE verwendet (Market Cap + Debt), wie es die WACC-Gewichtung und
+#   Damodaran verlangen.
+#
+# Robustheit:
+#   - Leere Profile (im Datensatz als "[]" gespeichert) und Peers ohne
+#     verwertbare Market-Cap-/Debt-Daten werden uebersprungen.
+#   - Liegen weniger als MIN_PEERS_BRANCHE verwertbare Peers vor, gibt die
+#     Funktion None zurueck und das Modell nutzt den typspezifischen Fallback.
 # ----------------------------------------------------------------------------
-# Unternehmenstyp-Klassifikation (Damodaran IF-Logik, Tabelle 4.2)
-# ----------------------------------------------------------------------------
+def branchen_fremdkapitalquote(sector: str, sp_zip: str,
+                                methode: str = BRANCHEN_METHODE,
+                                prefix: str = "total_sp_data") -> tuple:
+    """
+    Berechnet die durchschnittliche Marktwert-Fremdkapitalquote der Branche
+    aus allen Peers desselben Sektors im Datensatz.
+
+    Rueckgabe: (fk_quote, n_peers)
+      - fk_quote = None, falls weniger als MIN_PEERS_BRANCHE verwertbare Peers.
+      - n_peers  = Anzahl der tatsaechlich einbezogenen Peer-Unternehmen.
+
+    Ergebnis wird je Sektor gecacht (_BRANCHEN_CACHE).
+    """
+    if not sector:
+        return None, 0
+
+    key = sector.strip().lower()
+    if key in _BRANCHEN_CACHE:
+        return _BRANCHEN_CACHE[key]
+
+    summe_debt = 0.0
+    summe_kap  = 0.0
+    einzelquoten = []
+    n = 0
+
+    with zipfile.ZipFile(sp_zip) as z:
+        names = z.namelist()
+        prof_files = [nm for nm in names
+                      if nm.startswith(prefix + "/") and nm.endswith("_Profile.json")]
+
+        for pf in prof_files:
+            ticker = pf.split("/")[-1].replace("_Profile.json", "")
+            try:
+                with z.open(pf) as f:
+                    raw = json.load(f)
+                p = raw[0] if isinstance(raw, list) and raw else raw
+                if not isinstance(p, dict):
+                    continue  # leeres Profil "[]"
+                if (p.get("sector", "") or "").strip().lower() != key:
+                    continue
+
+                mcap = p.get("mktCap") or 0
+                if mcap <= 0:
+                    continue
+
+                # Bilanz des Peers laden (juengster Q4-Stichtag)
+                with z.open(f"{prefix}/{ticker}_BalanceSheet.json") as f:
+                    bs_raw = json.load(f)
+                if not isinstance(bs_raw, list) or not bs_raw:
+                    continue
+                q4 = [r for r in bs_raw
+                      if r.get("period") == "Q4" and r.get("totalDebt") is not None]
+                if not q4:
+                    continue
+                q4.sort(key=lambda r: r.get("date", ""), reverse=True)
+                debt = q4[0].get("totalDebt") or 0
+
+                if (mcap + debt) <= 0:
+                    continue
+
+                summe_debt += debt
+                summe_kap  += (mcap + debt)
+                einzelquoten.append(debt / (mcap + debt))
+                n += 1
+            except Exception:
+                continue  # einzelner Peer fehlerhaft -> ueberspringen
+
+    if n < MIN_PEERS_BRANCHE:
+        result = (None, n)
+    elif methode == "aggregiert":
+        result = (summe_debt / summe_kap if summe_kap else None, n)
+    else:  # "median" (Default, ausreisserrobust)
+        result = (statistics.median(einzelquoten), n)
+
+    _BRANCHEN_CACHE[key] = result
+    return result
+
+
+# ============================================================================
+# UNTERNEHMENSTYP-KLASSIFIKATION (Damodaran IF-Logik, Tabelle 4.2)
+# ============================================================================
 def classify_company(sector: str, g_hist: float, ebit: float, fcff0: float) -> str:
     """
     Mehrstufige IF-Abfrage nach Damodaran (Tabelle 4.2 WI-Projekt):
-      1. Financial    -> Sektor ist Finanzdienstleistung  -> FCFE-Pfad
+      1. Financial    -> Sektor ist Finanzdienstleistung   -> FCFE-Pfad
       2. Young Growth -> Rev. Growth > 20 % UND EBIT < 0
       3. Growth       -> Rev. Growth > 10 % UND EBIT > 0
       4. Declining    -> Rev. Growth < 0 %
-      5. Mature       -> 0 % <= g <= 10 % (Standardfall)
-    Cyclical wird nicht automatisch erkannt (methodische Grenze Kap. 9.4).
+      5. Mature       -> 0 % <= g <= 10 % UND FCFF > 0 (Standardfall)
+
+    Hinweis zur Mature-Bedingung:
+      Die Doku (Tabelle 4.2) definiert Mature als
+      "0 % <= Rev. Growth <= 10 % AND FCFF > 0". Diese FCFF-Bedingung wird hier
+      explizit geprueft, damit Code und Dokument konsistent sind. Faellt ein
+      Unternehmen in keine der definierten Kategorien (z. B. moderates Wachstum
+      bei negativem FCFF), wird es als "Unclassified" markiert und konservativ
+      ueber den FCFF-Standardpfad bewertet.
+
+    Cyclical wird nicht automatisch erkannt (methodische Grenze Kap. 9.4):
+      Die zuverlaessige Trennung zyklischer Schwankungen von strukturellen
+      Trends erfordert eine manuelle Zyklusdefinition je Branche und ist
+      automatisiert nicht verlaesslich umsetzbar.
     """
     sector_lower = (sector or "").lower()
     if any(fs in sector_lower for fs in FINANCIAL_SECTORS):
@@ -120,15 +294,38 @@ def classify_company(sector: str, g_hist: float, ebit: float, fcff0: float) -> s
         return "Growth"
     if g_hist < 0.0:
         return "Declining"
-    return "Mature"
+    if 0.0 <= g_hist <= 0.10 and fcff0 > 0:
+        return "Mature"
+    # Kein definierter Typ getroffen (z. B. moderates Wachstum, aber FCFF <= 0):
+    # konservativ als nicht eindeutig klassifiziert markieren.
+    return "Unclassified"
 
 
 def type_adjustments(company_type: str, wacc: float, rf: float,
                      g_hist: float, roic: float, op_margin: float) -> dict:
     """
     Typspezifische Modellanpassungen nach Damodaran (nur FCFF-Pfad).
+
+    Zweck und Einordnung:
+      Damodaran modelliert die stabile Phase je nach Lebenszyklusphase
+      unterschiedlich. Diese Funktion liefert typspezifische Overrides fuer:
+        - g_stable_override   : Deckelung/Anker der ewigen Wachstumsrate
+        - roc_stable_override : Obergrenze der Kapitalrendite stabile Phase
+        - wd_stable_override  : Fremdkapitalquote stabile Phase (FALLBACK)
+
+    WICHTIG zur Fremdkapitalquote (wd_stable_override):
+      Diese typbasierten FK-Quoten dienen nur als FALLBACK. Primaer wird der
+      aus den Branchen-Peers berechnete Branchendurchschnitt verwendet (siehe
+      branchen_fremdkapitalquote() und run_dcf()). Nur wenn fuer eine Branche
+      zu wenige Peers vorliegen, greifen diese typspezifischen Werte.
+
+      Gibt eine Funktion fuer ein Feld None zurueck, bleibt der jeweilige
+      Standardwert aus run_dcf()/Konfiguration unveraendert.
+
+    Hinweis: "Mature" nutzt bewusst keine Overrides (reines Grundmodell).
+    "Unclassified" wird wie "Mature" behandelt (konservativer Standardfall).
     """
-    if company_type == "Mature":
+    if company_type in ("Mature", "Unclassified"):
         return {
             "g_stable_override":   None,
             "roc_stable_override": None,
@@ -143,7 +340,7 @@ def type_adjustments(company_type: str, wacc: float, rf: float,
             "wd_stable_override":  0.05,
             "hinweis": [
                 "Growth: ROC_stable = MIN(ROIC, WACC+10%) - Ueberrenditen halten laenger an.",
-                "        WD_stable  = 5%  - Wachstumsunternehmen nutzen weniger Fremdkapital.",
+                "        WD_stable-Fallback = 5% (falls Branchenschnitt fehlt).",
             ],
         }
 
@@ -154,7 +351,7 @@ def type_adjustments(company_type: str, wacc: float, rf: float,
             "wd_stable_override":  0.05,
             "hinweis": [
                 "Young Growth: ROC_stable = WACC+2% - hohes Risiko, Pfad zur Profitabilitaet unsicher.",
-                "              WD_stable  = 5%  - EK-dominierte Finanzierung typisch fuer Start-ups.",
+                "              WD_stable-Fallback = 5% (falls Branchenschnitt fehlt).",
                 "              Hinweis: Negativer FCFF -> TV dominiert Bewertung stark.",
             ],
         }
@@ -166,7 +363,7 @@ def type_adjustments(company_type: str, wacc: float, rf: float,
             "wd_stable_override":  0.20,
             "hinweis": [
                 "Declining: g_stable = MAX(0, MIN(rf/2, g_hist)) - kein negatives TV-Wachstum.",
-                "           ROC_stable konservativ, WD_stable = 20% (hoeherer FK-Anteil typisch).",
+                "           ROC_stable konservativ, WD_stable-Fallback = 20%.",
             ],
         }
 
@@ -179,9 +376,9 @@ def type_adjustments(company_type: str, wacc: float, rf: float,
     }
 
 
-# ----------------------------------------------------------------------------
-# Ticker-Aufloesung
-# ----------------------------------------------------------------------------
+# ============================================================================
+# TICKER-AUFLOESUNG
+# ============================================================================
 def resolve_ticker(query: str, sp_zip: str) -> str:
     candidate = query.strip().upper()
     with zipfile.ZipFile(sp_zip) as z:
@@ -207,9 +404,9 @@ def resolve_ticker(query: str, sp_zip: str) -> str:
     )
 
 
-# ----------------------------------------------------------------------------
-# Datenabruf
-# ----------------------------------------------------------------------------
+# ============================================================================
+# DATENABRUF
+# ============================================================================
 # Felder die summiert werden (Flussgroessen: GuV + Cashflow)
 INC_FIELDS = [
     "revenue", "operatingIncome", "interestExpense", "incomeTaxExpense",
@@ -364,28 +561,70 @@ def fetch_zip_data(ticker: str, sp_zip: str, ratios_zip: str,
         "_fy_date"          : b0.get("date", "?"),
         "_fy_year"          : fy,
         "_available_years"  : avail,
+        "_sp_zip"           : sp_zip,
     }
     return d
 
 
+# ============================================================================
+# SYNTHETISCHES RATING -> DEFAULT SPREAD
+# ============================================================================
+# Quelle: Damodaran, "Ratings, Interest Coverage Ratios and Default Spreads"
+#   Online-Datensatz, NYU Stern School of Business.
+#   URL: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ratings.html
+#   Tabelle: Large non-financial service firms (Market Cap > $5 Mrd.)
+#   Stand der Daten: Januar 2026.
+#
+# Die Tabelle bildet den Zinsdeckungsgrad (ICR = EBIT / Zinsaufwand) auf ein
+# synthetisches Rating und den zugehoerigen Default Spread ab. Der Spread wird
+# auf den risikofreien Zins addiert, um die (pre-tax) Fremdkapitalkosten zu
+# schaetzen. Hoeherer ICR -> besseres Rating -> niedrigerer Spread.
+#
+# WICHTIG: Diese Werte muessen exakt mit Tabelle 3.1 im WI-Projekt
+#          uebereinstimmen. Bei einer Aktualisierung der Quelle sind BEIDE
+#          Stellen synchron anzupassen.
+#
+# Aufbau jeder Zeile: (Untergrenze_ICR_inklusive, Rating, Default_Spread)
+# Die Liste ist absteigend nach ICR sortiert; die erste passende Schwelle gilt.
 # ----------------------------------------------------------------------------
-# Synthetisches Rating -> Default Spread (Damodaran ICR-Tabelle, Excel B44)
-# ----------------------------------------------------------------------------
-def default_spread(icr: float) -> float:
-    table = [
-        (8.50, 0.006), (6.50, 0.008), (5.50, 0.010), (4.25, 0.012),
-        (3.00, 0.015), (2.50, 0.020), (2.00, 0.025), (1.75, 0.040),
-        (1.50, 0.055), (1.25, 0.070),
-    ]
-    for threshold, spread in table:
+RATING_TABLE = [
+    (8.50, "Aaa/AAA", 0.0040),
+    (6.50, "Aa2/AA",  0.0055),
+    (5.50, "A1/A+",   0.0070),
+    (4.25, "A2/A",    0.0078),
+    (3.00, "A3/A-",   0.0089),
+    (2.50, "Baa2/BBB", 0.0111),
+    (2.25, "Ba1/BB+", 0.0138),
+    (2.00, "Ba2/BB",  0.0184),
+    (1.75, "B1/B+",   0.0275),
+    (1.50, "B2/B",    0.0321),
+    (1.25, "B3/B-",   0.0509),
+    (0.80, "Caa/CCC", 0.0885),
+    (0.65, "Ca2/CC",  0.1261),
+    (0.20, "C2/C",    0.1600),
+    (-1e9, "D2/D",    0.1900),
+]
+
+
+def synthetic_rating(icr: float) -> tuple:
+    """
+    Gibt (Rating, Default Spread) fuer einen gegebenen Zinsdeckungsgrad zurueck.
+    Nutzt die aktuelle Damodaran-Large-Cap-Tabelle (siehe RATING_TABLE).
+    """
+    for threshold, rating, spread in RATING_TABLE:
         if icr >= threshold:
-            return spread
-    return 0.12
+            return rating, spread
+    return "D2/D", 0.1900
 
 
-# ----------------------------------------------------------------------------
-# DCF-Rechnung FCFF (1:1 Excel-Formeln) - nicht-finanzielle Unternehmen
-# ----------------------------------------------------------------------------
+def default_spread(icr: float) -> float:
+    """Nur der Default Spread (Rueckwaertskompatibilitaet)."""
+    return synthetic_rating(icr)[1]
+
+
+# ============================================================================
+# DCF-RECHNUNG FCFF (1:1 Excel-Formeln) - nicht-finanzielle Unternehmen
+# ============================================================================
 def run_dcf(d: dict) -> dict:
     # -- SCHRITT 1: Eigenberechnungen --
     t         = d["tax_expense"] / d["income_before_tax"]
@@ -398,17 +637,16 @@ def run_dcf(d: dict) -> dict:
     g_hist    = (d["revenue_fy"] - d["revenue_py"]) / d["revenue_py"]
     r_e       = d["rf"] + d["beta"] * d["erp"]
     icr       = d["ebit"] / d["interest_expense"]
-    spread    = default_spread(icr)
+    rating, spread = synthetic_rating(icr)
     r_d       = (d["rf"] + spread) * (1 - t)
     w_e       = d["market_cap"] / (d["market_cap"] + d["total_debt_fy"])
     w_d       = 1 - w_e
     wacc      = w_e * r_e + w_d * r_d
 
     g_stable    = min(d["rf"], g_hist)
-    roc_stable  = min(roic, wacc + 0.05)
+    roc_stable  = min(roic, wacc + ROC_STABLE_SPREAD)
     rr_stable   = g_stable / roc_stable
     r_e_stable  = d["rf"] + d["beta_stable"] * d["erp"]
-    wacc_stable = (1 - d["wd_stable"]) * r_e_stable + d["wd_stable"] * r_d
     non_op      = d["cash_fy"] + d["st_invest"] + d["lt_invest"]
     op_margin   = d["ebit"] / d["revenue_fy"]
 
@@ -419,7 +657,19 @@ def run_dcf(d: dict) -> dict:
         g_stable = adj["g_stable_override"]
     if adj["roc_stable_override"] is not None:
         roc_stable = adj["roc_stable_override"]
-    wd_stable_eff = adj["wd_stable_override"] if adj["wd_stable_override"] is not None else d["wd_stable"]
+
+    # -- Fremdkapitalquote_stable: BRANCHENDURCHSCHNITT nach Damodaran --
+    # Primaerquelle: aus den Branchen-Peers berechneter Marktwert-Durchschnitt
+    # (Median, ausreisserrobust). Fallback (zu wenige Peers): typspezifischer
+    # Wert bzw. Konfig-Default.
+    wd_branche, n_peers = branchen_fremdkapitalquote(d["sector"], d["_sp_zip"])
+    if wd_branche is not None:
+        wd_stable_eff = wd_branche
+        wd_quelle = f"Branchenschnitt {d['sector']} (n={n_peers}, {BRANCHEN_METHODE})"
+    else:
+        wd_stable_eff = (adj["wd_stable_override"]
+                         if adj["wd_stable_override"] is not None else d["wd_stable"])
+        wd_quelle = f"Fallback {company_type} (nur n={n_peers} Peers < {MIN_PEERS_BRANCHE})"
 
     rr_stable   = g_stable / roc_stable if roc_stable != 0 else 0
     wacc_stable = (1 - wd_stable_eff) * r_e_stable + wd_stable_eff * r_d
@@ -468,7 +718,7 @@ def run_dcf(d: dict) -> dict:
         "method": "FCFF",
         "t": t, "ic_tm1": ic_tm1, "at_ebit": at_ebit, "roic": roic,
         "reinvest": reinvest, "rr": rr, "fcff0": fcff0, "g_hist": g_hist,
-        "r_e": r_e, "icr": icr, "spread": spread, "r_d": r_d,
+        "r_e": r_e, "icr": icr, "rating": rating, "spread": spread, "r_d": r_d,
         "w_e": w_e, "w_d": w_d, "wacc": wacc,
         "g_stable": g_stable, "roc_stable": roc_stable, "rr_stable": rr_stable,
         "r_e_stable": r_e_stable, "wacc_stable": wacc_stable,
@@ -479,16 +729,16 @@ def run_dcf(d: dict) -> dict:
         "fair_value": fair_value, "price": d["price"],
         "deviation": deviation, "undervalued": undervalued, "tv_share": tv_share,
         "company_type": company_type, "type_hinweis": adj["hinweis"],
-        "wd_stable_eff": wd_stable_eff,
+        "wd_stable_eff": wd_stable_eff, "wd_quelle": wd_quelle, "wd_n_peers": n_peers,
     }
 
 
-# ----------------------------------------------------------------------------
-# DCF-Rechnung FCFE (Free Cash Flow to Equity) - Finanzunternehmen
+# ============================================================================
+# DCF-RECHNUNG FCFE (Free Cash Flow to Equity) - Finanzunternehmen
 # Logik analog WI-Projekt Kap. 8 (JPMorgan):
 #   ROE, Equity Reinvestment, FCFE, Diskontierung mit Cost of Equity,
 #   Ergebnis ist direkt der Equity Value (kein Umweg ueber Enterprise Value).
-# ----------------------------------------------------------------------------
+# ============================================================================
 def run_dcf_fcfe(d: dict) -> dict:
     ni        = d["net_income_fy"]
     ni_py     = d["net_income_py"]
@@ -572,9 +822,9 @@ def run_dcf_fcfe(d: dict) -> dict:
     }
 
 
-# ----------------------------------------------------------------------------
-# Ausgabe-Hilfsfunktion
-# ----------------------------------------------------------------------------
+# ============================================================================
+# AUSGABE-HILFSFUNKTION
+# ============================================================================
 def W(label: str, value: str, indent: int = 4) -> str:
     return " " * indent + f"{label:<38} {value}"
 
@@ -589,9 +839,9 @@ def _empfehlung(dev: float) -> str:
     return "NICHT KAUFEN - deutliche Ueberbewertung"
 
 
-# ----------------------------------------------------------------------------
-# Ausgabe FCFF
-# ----------------------------------------------------------------------------
+# ============================================================================
+# AUSGABE FCFF
+# ============================================================================
 def print_result(d: dict, r: dict):
     sep = "=" * 68
     line = "-" * 68
@@ -642,6 +892,7 @@ def print_result(d: dict, r: dict):
     print(W("Hist. Umsatzwachstum", f"  {r['g_hist']*100:>10.2f}%    = (Rev_FY - Rev_VJ) / Rev_VJ"))
     print(W("Cost of Equity (CAPM)", f"  {r['r_e']*100:>10.2f}%    = rf + beta x ERP"))
     print(W("ICR (Zinsdeckungsgrad)", f"  {r['icr']:>12.2f}    = EBIT / Interest Expense"))
+    print(W("Synthetisches Rating", f"  {r['rating']:>12}    (Damodaran Large-Cap-Tabelle)"))
     print(W("Default Spread",      f"  {r['spread']*100:>10.2f}%    (ICR-Tabelle nach Damodaran)"))
     print(W("Cost of Debt (after-tax)", f"  {r['r_d']*100:>10.2f}%    = (rf + Spread) x (1 - t)"))
     print(W("EK-Quote (w_e)",      f"  {r['w_e']*100:>10.2f}%    = Market Cap / (Market Cap + Debt)"))
@@ -652,7 +903,8 @@ def print_result(d: dict, r: dict):
     print(W("ROC_stable",          f"  {r['roc_stable']*100:>10.2f}%"))
     print(W("RR_stable",           f"  {r['rr_stable']*100:>10.2f}%    = g_stable / ROC_stable"))
     print(W("Cost of Equity (stabil)", f"  {r['r_e_stable']*100:>10.2f}%    = rf + beta_stable x ERP"))
-    print(W("WACC_stable",         f"  {r['wacc_stable']*100:>10.2f}%"))
+    print(W("FK-Quote_stable",     f"  {r['wd_stable_eff']*100:>10.2f}%    [{r['wd_quelle']}]"))
+    print(W("WACC_stable",         f"  {r['wacc_stable']*100:>10.2f}%    = (1-wd_st) x r_e_st + wd_st x r_d"))
     print(W("EBIT-Marge",          f"  {r['op_margin']*100:>10.2f}%    = EBIT / Revenue_FY"))
     print(W("Nicht-op. Vermoegen", f"${r['non_op']:>12,.1f}  = Cash + ST-Invest + LT-Invest"))
 
@@ -682,7 +934,7 @@ def print_result(d: dict, r: dict):
     print(W("+ Nicht-op. Vermoegen", f"${r['non_op']:>12,.0f} Mio."))
     print(W("- Total Debt",       f"${d['total_debt_fy']:>12,.0f} Mio."))
     print(W("= Equity Value",     f"${r['equity_value']:>12,.0f} Mio."))
-    print(W("/ (Mio.)",    f"  {d['shares']:>12,.1f}"))
+    print(W("/ Shares (Mio.)",    f"  {d['shares']:>12,.1f}"))
     print(line)
     print(W("= Fairer Wert je Aktie", f"${r['fair_value']:>11,.2f}"))
     print(W("  Aktueller Marktpreis", f"${r['price']:>11,.2f}"))
@@ -693,9 +945,9 @@ def print_result(d: dict, r: dict):
     print(sep)
 
 
-# ----------------------------------------------------------------------------
-# Ausgabe FCFE
-# ----------------------------------------------------------------------------
+# ============================================================================
+# AUSGABE FCFE
+# ============================================================================
 def print_result_fcfe(d: dict, r: dict):
     sep = "=" * 68
     line = "-" * 68
@@ -774,9 +1026,9 @@ def print_result_fcfe(d: dict, r: dict):
     print(sep)
 
 
-# ----------------------------------------------------------------------------
-# Einstiegspunkt
-# ----------------------------------------------------------------------------
+# ============================================================================
+# EINSTIEGSPUNKT
+# ============================================================================
 def main():
     for path, label in [(SP_ZIP, "SP_ZIP"), (RATIOS_ZIP, "RATIOS_ZIP")]:
         if not os.path.isfile(path):
