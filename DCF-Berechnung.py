@@ -46,15 +46,15 @@ SP_ZIP     = os.environ.get("SP_ZIP",     "SP_2026-01-09.zip")
 RATIOS_ZIP = os.environ.get("RATIOS_ZIP", "ratios_and_metrics.zip")
 
 # --- Damodaran-Kapitalmarktannahmen (Excel B23, B24, B28, B29) --------------
-# RF_DEFAULT  : Risikofreier Zins. Naeherung ueber die Rendite 10-jaehriger
+# RF_DEFAULT  : Risikofreier Zins (2024). Naeherung ueber die Rendite 10-jaehriger
 #               US-Treasuries. Quelle/Stand siehe WI-Projekt Kap. 3
 #               ("Risikofreier Zinssatz"). Wird je Bewertungsstichtag gesetzt.
-RF_DEFAULT   = 0.0375
-# ERP_DEFAULT : Equity Risk Premium. Von Damodaran implizit aus aktuellen
+RF_DEFAULT   = 0.0458
+# ERP_DEFAULT : Equity Risk Premium (2024). Von Damodaran implizit aus aktuellen
 #               S&P-500-Marktpreisen zurueckgerechneter Wert (USA, Stand
 #               Januar 2025), regelmaessig aktualisiert auf damodaran.com.
 #               Siehe WI-Projekt Kap. 3 ("Equity Risk Premium").
-ERP_DEFAULT  = 0.0453
+ERP_DEFAULT  = 0.0433
 # BETA_STABLE : Beta in der stabilen Phase. Annahme nach Damodaran, dass ein
 #               reifes Unternehmen risikoseitig zum Marktdurchschnitt
 #               (beta = 1,0) konvergiert. Siehe WI-Projekt Kap. 3 ("Beta_stable").
@@ -1051,7 +1051,7 @@ def main():
         sys.exit(1)
 
     if target_year is None:
-        year_input = input("Jahr (Enter fuer neuestes): ").strip()
+        year_input = input("Jahr: ").strip()
         if year_input.isdigit() and len(year_input) == 4:
             target_year = int(year_input)
 
