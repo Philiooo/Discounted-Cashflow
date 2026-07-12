@@ -1,13 +1,20 @@
 """
 DCF-Bewertung nach Damodaran »The Little Book of Valuation«
 Repliziert die Excel-Datei Beispiel_DCF_AAPL.xlsx und ergaenzt den
-FCFE-Pfad fuer Finanzunternehmen (analog zum JPMorgan-Beispiel im WI-Projekt).
+FCFE-Pfad fuer Finanzunternehmen (JPMorgan-Beispiel, WI-Projekt Kap. 8).
+FCFE-Methodik: Augmented Dividends (Dividenden + Netto-Aktienrueckkaeufe)
+nach Damodaran; Delta-BV-Equity nur noch als Fallback.
+
+AUSGABE-KONVENTION (ueberarbeitet):
+    Alle Werte werden einheitlich mit 2 Nachkommastellen dargestellt
+    (Betraege in Mio. $, Prozentwerte, Kurse, Faktoren). Intern wird
+    weiterhin mit voller Genauigkeit gerechnet; gerundet wird
+    ausschliesslich in der Anzeige.
 
 Input  : Ticker ODER Unternehmensname, optional Datum (TT.MM.JJJJ)
 Output : Unternehmenstyp, vollstaendiger Rechenweg, Ergebnis
          - nicht-finanziell -> FCFF-Pfad (Enterprise Value -> Equity Value)
          - Sector = Financial -> FCFE-Pfad (direkt Equity Value)
-                                 + DDM-Plausibilisierung (Gordon Growth)
 
 STICHTAGSLOGIK:
     Wird ein Datum angegeben (z. B. 21.04.2024), bezieht das Modell ALLES
@@ -59,7 +66,7 @@ RFR_EXCEL  = os.environ.get("RFR_EXCEL",  "RiskFreeRate (1960-2026).xlsx")
 
 # --- Fallback-Konstanten (werden verwendet, wenn kein Datum angegeben
 #     oder die Excel-Datei nicht geladen werden kann) -------------------
-RF_DEFAULT   = 0.0458   # Fallback, falls Datums-Lookup (DGS10) fehlschlaegt
+RF_DEFAULT   = 0.0458   # 10Y US Treasury (Stand 2024)
 ERP_DEFAULT  = 0.0433   # Damodaran Implied ERP FCFE (Stand 2024)
 
 BETA_STABLE  = 1.0
@@ -470,6 +477,8 @@ INC_FIELDS = [
 CF_FIELDS = [
     "capitalExpenditure", "depreciationAndAmortization", "changeInWorkingCapital",
     "netIncome", "dividendsPaid",
+    # FCFE-Pfad (Augmented Dividends): Aktienrueckkaeufe und -emissionen
+    "commonStockRepurchased", "commonStockIssued",
 ]
 
 
@@ -536,51 +545,8 @@ def _price_and_mktcap_on_date(eod_records: list, ziel_datum: str,
 def fetch_zip_data(ticker: str, sp_zip: str, ratios_zip: str,
                    target_year=None, ziel_datum=None) -> dict:
     """
-    Liest alle DCF-Rohdaten (entspricht Tabelle 7.1 im WI-Projekt).
-
-    ------------------------------------------------------------------------
-    TABELLE 7.1 - ROHDATEN (alle in Mio. USD, ausser Kurs/Shares/Beta/rf/ERP):
-
-    EINNAHMEN & GEWINNE:
-      Revenue FY (n)            -> revenue_fy
-      Revenue Vorjahr (n-1)     -> revenue_py        (fuer hist. Umsatzwachstum)
-      EBIT / Operating Income   -> ebit
-      Interest Expense          -> interest_expense  (fuer ICR)
-      Income Tax Expense        -> tax_expense       (fuer Steuersatz t)
-      Income Before Tax         -> income_before_tax (fuer Steuersatz t)
-
-    INVESTITIONEN & ABSCHREIBUNGEN:
-      CapEx                     -> capex             (Netto-Reinvestition)
-      D&A                       -> dna               (Netto-Reinvestition)
-      Delta Working Capital     -> delta_wc          (Netto-Reinvestition)
-
-    BILANZ HEUTE (n):
-      BV Eigenkapital (n)       -> bv_equity_fy
-      Total Debt (n)            -> total_debt_fy
-      Cash (n)                  -> cash_fy
-
-    BILANZ VORJAHR (n-1)  ***KRITISCH fuer Invested Capital / ROC***:
-      BV Eigenkapital (n-1)     -> bv_equity_py
-      Total Debt (n-1)          -> total_debt_py
-      Cash (n-1)                -> cash_py
-        => Invested Capital = bv_equity_py + total_debt_py - cash_py
-
-    MARKTDATEN:
-      Market Cap                -> market_cap        (WACC-Gewichtung)
-      Aktienkurs                -> price             (Marktpreisvergleich)
-      Diluted Shares            -> shares            (Fairer Wert je Aktie)
-      Beta (levered)            -> beta              (Cost of Equity / CAPM)
-
-    NICHT-OPERATIVES VERMOEGEN:
-      Short-Term Investments    -> st_invest
-      Long-Term Investments     -> lt_invest
-
-    RISIKOPARAMETER (aus Excel via get_rf_erp):
-      Risikofreier Zins rf      -> rf
-      Equity Risk Premium ERP   -> erp
-    ------------------------------------------------------------------------
-
-    Hinweis: rf und ERP werden stichtagsgenau aus den Excel-Dateien geladen.
+    Liest alle DCF-Rohdaten. Neu: rf und ERP werden stichtagsgenau
+    aus den Excel-Dateien geladen (get_rf_erp()).
     """
     prefix = "total_sp_data"
 
@@ -680,50 +646,43 @@ def fetch_zip_data(ticker: str, sp_zip: str, ratios_zip: str,
     net_income_fy = i0.get("netIncome") or c0.get("netIncome") or 0
     net_income_py = i1.get("netIncome") or 0
 
-    # ------------------------------------------------------------------------
-    # Mapping JSON-Felder -> Tabelle-7.1-Variablen (alle in Mio. USD)
-    # ------------------------------------------------------------------------
     d = {
-        # --- Einnahmen & Gewinne ---
-        "revenue_fy"        : i0["revenue"] / MM,            # Revenue FY (n)
-        "revenue_py"        : i1["revenue"] / MM,            # Revenue Vorjahr (n-1)
-        "ebit"              : i0["operatingIncome"] / MM,    # EBIT / Operating Income
+        "revenue_fy"        : i0["revenue"] / MM,
+        "revenue_py"        : i1["revenue"] / MM,
+        "ebit"              : i0["operatingIncome"] / MM,
         "interest_expense"  : (abs(i0.get("interestExpense") or 0)
                                or abs(i0.get("interestIncome") or 0)
-                               or 1.0) / MM or 1e-9,         # Interest Expense (ICR)
-        "tax_expense"       : i0["incomeTaxExpense"] / MM,   # Income Tax Expense
-        "income_before_tax" : i0["incomeBeforeTax"] / MM,    # Income Before Tax
-        # --- Investitionen & Abschreibungen ---
-        "capex"             : abs(c0["capitalExpenditure"]) / MM,            # CapEx
-        "dna"               : c0["depreciationAndAmortization"] / MM,        # D&A
-        "delta_wc"          : c0.get("changeInWorkingCapital", 0) / MM,      # Delta WC
-        # --- Bilanz heute (n) ---
-        "bv_equity_fy"      : b0["totalStockholdersEquity"] / MM,   # BV Eigenkapital (n)
-        "total_debt_fy"     : b0["totalDebt"] / MM,                 # Total Debt (n)
-        "cash_fy"           : b0["cashAndCashEquivalents"] / MM,    # Cash (n)
-        # --- Bilanz Vorjahr (n-1) -> KRITISCH fuer Invested Capital / ROC ---
-        "bv_equity_py"      : b1["totalStockholdersEquity"] / MM,   # BV Eigenkapital (n-1)
-        "total_debt_py"     : b1["totalDebt"] / MM,                 # Total Debt (n-1)
-        "cash_py"           : b1["cashAndCashEquivalents"] / MM,    # Cash (n-1)
-        # --- Marktdaten ---
-        "market_cap"        : mkt_cap_raw,                   # Market Cap
-        "price"             : price,                         # Aktienkurs
-        "shares"            : shares_raw / MM,               # Diluted Shares
-        "beta"              : p.get("beta") or 1.0,          # Beta (levered)
-        # --- Risikoparameter (dynamisch aus Excel) ---
-        "rf"                : rf,                            # Risikofreier Zins rf
-        "erp"               : erp,                           # Equity Risk Premium ERP
-        # --- Nicht-operatives Vermoegen ---
-        "st_invest"         : (b0.get("shortTermInvestments") or 0) / MM,   # ST Investments
-        "lt_invest"         : (b0.get("longTermInvestments")  or 0) / MM,   # LT Investments
-        # --- Stabile-Phase-Konstanten ---
+                               or 1.0) / MM or 1e-9,
+        "tax_expense"       : i0["incomeTaxExpense"] / MM,
+        "income_before_tax" : i0["incomeBeforeTax"] / MM,
+        "capex"             : abs(c0["capitalExpenditure"]) / MM,
+        "dna"               : c0["depreciationAndAmortization"] / MM,
+        "delta_wc"          : c0.get("changeInWorkingCapital", 0) / MM,
+        "bv_equity_fy"      : b0["totalStockholdersEquity"] / MM,
+        "total_debt_fy"     : b0["totalDebt"] / MM,
+        "cash_fy"           : b0["cashAndCashEquivalents"] / MM,
+        "bv_equity_py"      : b1["totalStockholdersEquity"] / MM,
+        "total_debt_py"     : b1["totalDebt"] / MM,
+        "cash_py"           : b1["cashAndCashEquivalents"] / MM,
+        "market_cap"        : mkt_cap_raw,
+        "price"             : price,
+        "shares"            : shares_raw / MM,
+        "beta"              : p.get("beta") or 1.0,
+        # *** rf und ERP jetzt dynamisch aus Excel ***
+        "rf"                : rf,
+        "erp"               : erp,
+        "st_invest"         : (b0.get("shortTermInvestments") or 0) / MM,
+        "lt_invest"         : (b0.get("longTermInvestments")  or 0) / MM,
         "beta_stable"       : BETA_STABLE,
         "wd_stable"         : WD_STABLE,
-        # --- FCFE-spezifische Groessen (Finanzunternehmen) ---
-        "net_income_fy"     : net_income_fy / MM,            # Net Income (n)
-        "net_income_py"     : net_income_py / MM,            # Net Income (n-1)
-        "dividends_paid"    : abs(c0.get("dividendsPaid", 0)) / MM,  # Dividends Paid
-        # --- Metadaten ---
+        "net_income_fy"     : net_income_fy / MM,
+        "net_income_py"     : net_income_py / MM,
+        "dividends_paid"    : abs(c0.get("dividendsPaid", 0)) / MM,
+        # Netto-Aktienrueckkaeufe = Rueckkaeufe (negativ in FMP) abzueglich
+        # Emissionen (positiv in FMP); nur der Netto-Rueckkauf > 0 zaehlt als
+        # Kapitalrueckfuehrung an die Eigenkapitalgeber (Augmented Dividends).
+        "buybacks_net"      : max(0.0, -((c0.get("commonStockRepurchased") or 0)
+                                         + (c0.get("commonStockIssued") or 0))) / MM,
         "company"           : p.get("companyName", ticker),
         "sector"            : p.get("sector", ""),
         "ticker"            : ticker,
@@ -746,22 +705,24 @@ def fetch_zip_data(ticker: str, sp_zip: str, ratios_zip: str,
 # ============================================================================
 # SYNTHETISCHES RATING -> DEFAULT SPREAD
 # ============================================================================
+# ICR Tabelle (Interest Coverage Ratio) fuer synthetisches Rating und
+# Default Spread. Stand 2024 (Damodaran, ratings.html).
 RATING_TABLE = [
-    (8.50, "Aaa/AAA", 0.0040),
-    (6.50, "Aa2/AA",  0.0055),
-    (5.50, "A1/A+",   0.0070),
-    (4.25, "A2/A",    0.0078),
-    (3.00, "A3/A-",   0.0089),
-    (2.50, "Baa2/BBB", 0.0111),
-    (2.25, "Ba1/BB+", 0.0138),
-    (2.00, "Ba2/BB",  0.0184),
-    (1.75, "B1/B+",   0.0275),
-    (1.50, "B2/B",    0.0321),
-    (1.25, "B3/B-",   0.0509),
-    (0.80, "Caa/CCC", 0.0885),
-    (0.65, "Ca2/CC",  0.1261),
-    (0.20, "C2/C",    0.1600),
-    (-1e9, "D2/D",    0.1900),
+    (8.50, "Aaa/AAA", 0.0059),
+    (6.50, "Aa2/AA",  0.0070),
+    (5.50, "A1/A+",   0.0092),
+    (4.25, "A2/A",    0.0107),
+    (3.00, "A3/A-",   0.0121),
+    (2.50, "Baa2/BBB", 0.0147),
+    (2.25, "Ba1/BB+", 0.0174),
+    (2.00, "Ba2/BB",  0.0221),
+    (1.75, "B1/B+",   0.0314),
+    (1.50, "B2/B",    0.0361),
+    (1.25, "B3/B-",   0.0524),
+    (0.80, "Caa/CCC", 0.0851),
+    (0.65, "Ca2/CC",  0.1178),
+    (0.20, "C2/C",    0.1700),
+    (-1e9, "D2/D",    0.2000),
 ]
 
 
@@ -769,7 +730,7 @@ def synthetic_rating(icr: float) -> tuple:
     for threshold, rating, spread in RATING_TABLE:
         if icr >= threshold:
             return rating, spread
-    return "D2/D", 0.1900
+    return "D2/D", 0.2000
 
 
 def default_spread(icr: float) -> float:
@@ -780,49 +741,34 @@ def default_spread(icr: float) -> float:
 # DCF-RECHNUNG FCFF
 # ============================================================================
 def run_dcf(d: dict) -> dict:
-    # === SCHRITT 1: Steuersatz & Invested Capital (Vorjahr n-1) ===
-    # t = Income Tax Expense / Income Before Tax
     t         = d["tax_expense"] / d["income_before_tax"]
-    # Invested Capital (n-1) = BV Equity_py + Total Debt_py - Cash_py
     ic_tm1    = d["bv_equity_py"] + d["total_debt_py"] - d["cash_py"]
-
-    # === SCHRITT 2: After-Tax EBIT & Kapitalrendite ROC ===
-    at_ebit   = d["ebit"] * (1 - t)            # EBIT x (1 - t)
-    roic      = at_ebit / ic_tm1               # ROC = After-Tax EBIT / IC(n-1)
-
-    # === SCHRITT 3: Netto-Reinvestition & FCFF (Basisjahr) ===
-    reinvest  = d["capex"] - d["dna"] + (-d["delta_wc"])   # CapEx - D&A - Delta WC
-    rr        = reinvest / at_ebit                          # Reinvestitionsrate
-    fcff0     = at_ebit - reinvest                          # FCFF Basis
-
-    # === SCHRITT 4: Wachstum & Kapitalkosten ===
-    # Hist. Umsatzwachstum = (Revenue_n - Revenue_n-1) / Revenue_n-1
+    at_ebit   = d["ebit"] * (1 - t)
+    roic      = at_ebit / ic_tm1
+    reinvest  = d["capex"] - d["dna"] + (-d["delta_wc"])
+    rr        = reinvest / at_ebit
+    fcff0     = at_ebit - reinvest
     g_hist    = (d["revenue_fy"] - d["revenue_py"]) / d["revenue_py"]
-    r_e       = d["rf"] + d["beta"] * d["erp"]              # Cost of Equity (CAPM)
-    icr       = d["ebit"] / d["interest_expense"]           # ICR = EBIT / Zinsaufwand
-    rating, spread = synthetic_rating(icr)                  # Synthetisches Rating
-    r_d       = (d["rf"] + spread) * (1 - t)                # Cost of Debt (after-tax)
-
-    # === SCHRITT 5: WACC (marktwertgewichtet) ===
-    w_e       = d["market_cap"] / (d["market_cap"] + d["total_debt_fy"])  # EK-Quote
-    w_d       = 1 - w_e                                                    # FK-Quote
+    r_e       = d["rf"] + d["beta"] * d["erp"]
+    icr       = d["ebit"] / d["interest_expense"]
+    rating, spread = synthetic_rating(icr)
+    r_d       = (d["rf"] + spread) * (1 - t)
+    w_e       = d["market_cap"] / (d["market_cap"] + d["total_debt_fy"])
+    w_d       = 1 - w_e
     wacc      = w_e * r_e + w_d * r_d
-
-    # === Stabile-Phase-Parameter ===
     # g_stable wird auf das FUNDAMENTALE Wachstum verankert (g = RR x ROC),
-    # konsistent mit Kapitel 3 (Formel 3.18/3.19) der Arbeit. Nur wenn das
-    # fundamentale g negativ ist - oekonomisch unplausibel als ewige Wachstums-
-    # rate - wird ersatzweise das historische Umsatzwachstum als Anker genutzt.
-    # rf bleibt in beiden Faellen die Obergrenze (identische Logik wie im
-    # FCFE-Pfad, vgl. run_dcf_fcfe).
+    # konsistent mit Kapitel 3 (Formel 3.18/3.19) und dem FCFE-Pfad. Nur wenn
+    # das fundamentale g negativ ist - oekonomisch unplausibel als ewige
+    # Wachstumsrate - wird ersatzweise das historische Umsatzwachstum genutzt.
+    # rf bleibt in beiden Faellen die Obergrenze.
     g_fund      = rr * roic                                  # fundamentales g
     g_anchor    = g_fund if g_fund > 0 else g_hist           # Fallback bei g_fund < 0
     g_stable    = min(d["rf"], g_anchor)                     # Deckelung durch rf
     roc_stable  = min(roic, wacc + ROC_STABLE_SPREAD)
     rr_stable   = g_stable / roc_stable
     r_e_stable  = d["rf"] + d["beta_stable"] * d["erp"]
-    non_op      = d["cash_fy"] + d["st_invest"] + d["lt_invest"]   # Nicht-op. Vermoegen
-    op_margin   = d["ebit"] / d["revenue_fy"]                      # EBIT-Marge
+    non_op      = d["cash_fy"] + d["st_invest"] + d["lt_invest"]
+    op_margin   = d["ebit"] / d["revenue_fy"]
 
     company_type = classify_company(d["sector"], g_hist, d["ebit"], fcff0)
     adj = type_adjustments(company_type, wacc, d["rf"], g_hist, roic, op_margin)
@@ -844,7 +790,6 @@ def run_dcf(d: dict) -> dict:
     rr_stable   = g_stable / roc_stable if roc_stable != 0 else 0
     wacc_stable = (1 - wd_stable_eff) * r_e_stable + wd_stable_eff * r_d
 
-    # === 10-Jahres-Projektion (lineare Konvergenz) ===
     n           = PROJECTION_YEARS
     revenue     = d["revenue_fy"]
     pv_fcff_sum = 0.0
@@ -868,7 +813,6 @@ def run_dcf(d: dict) -> dict:
             "disc": disc, "pv": pv,
         })
 
-    # === Terminal Value ===
     rev_term     = revenue * (1 + g_stable)
     ebit_term    = rev_term * op_margin
     at_ebit_term = ebit_term * (1 - t)
@@ -876,7 +820,6 @@ def run_dcf(d: dict) -> dict:
     tv           = fcff_term / (wacc_stable - g_stable) if (wacc_stable - g_stable) != 0 else 0
     pv_tv        = tv / disc
 
-    # === Enterprise Value -> Equity Value -> Fairer Wert ===
     ev           = pv_fcff_sum + pv_tv
     equity_value = ev + non_op - d["total_debt_fy"]
     fair_value   = equity_value / d["shares"]
@@ -905,29 +848,63 @@ def run_dcf(d: dict) -> dict:
 
 
 # ============================================================================
-# DCF-RECHNUNG FCFE
+# DCF-RECHNUNG FCFE  (Augmented-Dividends-Ansatz nach Damodaran)
 # ============================================================================
 def run_dcf_fcfe(d: dict) -> dict:
+    """
+    FCFE-Pfad fuer Finanzunternehmen.
+
+    Kern der Methodik (Damodaran, The Little Book of Valuation, Kap. 9):
+    Der FCFE einer Bank wird nicht ueber die Veraenderung des bilanziellen
+    Eigenkapitals approximiert (diese ist durch Aktienrueckkaeufe, OCI und
+    Emissionen verzerrt), sondern ueber die tatsaechliche Kapitalrueckfuehrung
+    an die Eigenkapitalgeber ("Augmented Dividends"):
+
+        FCFE_0                = Dividenden + Netto-Aktienrueckkaeufe
+        Equity Reinvestment   = Net Income - FCFE_0
+        Equity Reinv. Rate    = Equity Reinvestment / Net Income
+        g_fundamental         = Equity Reinv. Rate x ROE
+
+    Fallback: Liegen keine Rueckkauf-/Dividendendaten vor, wird ersatzweise
+    die alte Buchwert-Approximation (Delta BV Equity) verwendet und ein
+    Warnhinweis ausgegeben.
+    """
     ni        = d["net_income_fy"]
     ni_py     = d["net_income_py"]
     eq_fy     = d["bv_equity_fy"]
     eq_py     = d["bv_equity_py"]
-    roe         = ni / eq_py if eq_py else 0
-    eq_reinvest = eq_fy - eq_py
-    eq_rr       = eq_reinvest / ni if ni else 0
-    fcfe0       = ni - eq_reinvest
-    g_fund      = eq_rr * roe
-    g_hist_ni   = (ni - ni_py) / ni_py if ni_py else 0
-    payout      = d["dividends_paid"] / ni if ni else 0
+    dividends = d.get("dividends_paid", 0.0)
+    buybacks  = d.get("buybacks_net", 0.0)
+
+    roe = ni / eq_py if eq_py else 0
+
+    # --- Equity Reinvestment: cash-basiert, Fallback Buchwert -------------
+    payout_cash    = dividends + buybacks
+    eq_reinvest_bv = eq_fy - eq_py          # nachrichtlich (alte Methode)
+    if payout_cash > 0 and ni > 0:
+        eq_reinvest  = ni - payout_cash
+        reinv_quelle = "cash-basiert (NI - Dividenden - Netto-Rueckkaeufe)"
+        fallback_bv  = False
+    else:
+        eq_reinvest  = eq_reinvest_bv
+        reinv_quelle = "FALLBACK Delta BV Equity (keine Ausschuettungsdaten)"
+        fallback_bv  = True
+
+    eq_rr     = eq_reinvest / ni if ni else 0
+    fcfe0     = ni - eq_reinvest            # = payout_cash im Normalfall
+    g_fund    = eq_rr * roe
+    g_hist_ni = (ni - ni_py) / ni_py if ni_py else 0
+    payout    = dividends / ni if ni else 0
+
     r_e         = d["rf"] + d["beta"] * d["erp"]
     r_e_stable  = d["rf"] + d["beta_stable"] * d["erp"]
-    g_anchor = g_fund if g_fund > 0 else g_hist_ni
-    g_stable = min(d["rf"], g_anchor)
-    roe_stable = min(roe, r_e_stable + ROE_STABLE_SPREAD)
+    g_anchor    = g_fund if g_fund > 0 else g_hist_ni
+    g_stable    = min(d["rf"], g_anchor)
+    roe_stable  = min(roe, r_e_stable + ROE_STABLE_SPREAD)
     eq_rr_stable = g_stable / roe_stable if roe_stable else 0
 
-    n          = PROJECTION_YEARS
-    net_income = ni
+    n           = PROJECTION_YEARS
+    net_income  = ni
     pv_fcfe_sum = 0.0
     disc        = 1.0
     rows        = []
@@ -957,11 +934,17 @@ def run_dcf_fcfe(d: dict) -> dict:
 
     hinweis = [
         "Financial -> FCFE-Pfad: Diskontierung mit Cost of Equity, Ergebnis = Equity Value.",
-        "Equity Reinvestment = Veraenderung des bilanziellen Eigenkapitals.",
+        f"Equity Reinvestment: {reinv_quelle}.",
     ]
+    if fallback_bv:
+        hinweis.append("WARNUNG: Buchwert-Fallback aktiv - Ergebnis nur eingeschraenkt belastbar.")
+
     return {
         "method": "FCFE",
-        "roe": roe, "eq_reinvest": eq_reinvest, "eq_rr": eq_rr, "fcfe0": fcfe0,
+        "roe": roe, "eq_reinvest": eq_reinvest, "eq_reinvest_bv": eq_reinvest_bv,
+        "eq_rr": eq_rr, "fcfe0": fcfe0,
+        "dividends": dividends, "buybacks": buybacks, "payout_cash": payout_cash,
+        "fallback_bv": fallback_bv,
         "g_fund": g_fund, "g_hist_ni": g_hist_ni, "payout": payout,
         "r_e": r_e, "r_e_stable": r_e_stable,
         "g_anchor": g_anchor, "g_stable": g_stable,
@@ -977,63 +960,7 @@ def run_dcf_fcfe(d: dict) -> dict:
 
 
 # ============================================================================
-# DIVIDEND DISCOUNT MODEL (DDM) - PLAUSIBILISIERUNG FCFE
-# ============================================================================
-def ddm_plausibilisierung(d: dict, r_fcfe: dict) -> dict:
-    """
-    Schlankes Gordon-Growth-DDM als Plausibilisierung des FCFE-Ergebnisses.
-
-    Motivation (vgl. WI-Projekt Kap. 8.5/8.6): Der vereinfachte FCFE-Pfad
-    approximiert das Equity Reinvestment ueber die Buchwertaenderung des
-    Eigenkapitals und erfasst Aktienrueckkaeufe nur unvollstaendig. Das reine
-    Dividenden-DDM bildet die Gegenposition: Es beruecksichtigt ausschliesslich
-    ausgeschuettete Dividenden und unterschaetzt damit die Wertrueckfuehrung,
-    da ein Teil ueber Rueckkaeufe erfolgt. Der oekonomisch belastbare faire
-    Wert liegt zwischen beiden Verfahren.
-
-    Hinweis (methodische Grenze): Das schlanke Gordon-Modell unterstellt ab
-    Jahr 1 ewiges Wachstum mit g_stable, waehrend der FCFE-Pfad zweiphasig
-    laeuft (10 Jahre lineare Konvergenz + Terminal Value). Das DDM dient daher
-    bewusst nur als grobe Plausibilisierung, nicht als gleichwertiges
-    Zweitmodell.
-
-    Formel (Gordon Growth):
-        D1          = Dividends_0 x (1 + g_stable)
-        Equity_DDM  = D1 / (Cost of Equity - g_stable)
-        Fair_DDM    = Equity_DDM / Shares
-    """
-    div0      = d["dividends_paid"]          # Dividends Paid (Basisjahr)
-    g_stable  = r_fcfe["g_stable"]           # identisch zum FCFE-Pfad
-    r_e       = r_fcfe["r_e"]                # Cost of Equity (CAPM)
-
-    spread = r_e - g_stable
-    if spread <= 0 or div0 <= 0:
-        # Gordon-Modell nur fuer r_e > g_stable und vorhandene Dividende definiert
-        return {
-            "valid": False,
-            "div0": div0, "g_stable": g_stable, "r_e": r_e, "spread": spread,
-        }
-
-    div1         = div0 * (1 + g_stable)
-    equity_ddm   = div1 / spread
-    fair_ddm     = equity_ddm / d["shares"] if d["shares"] else 0
-
-    # Einordnung relativ zum FCFE-Ergebnis
-    fair_fcfe    = r_fcfe["fair_value"]
-    diff_abs     = fair_fcfe - fair_ddm
-    diff_pct     = (diff_abs / fair_ddm) if fair_ddm else 0
-
-    return {
-        "valid": True,
-        "div0": div0, "div1": div1, "g_stable": g_stable, "r_e": r_e,
-        "spread": spread, "equity_ddm": equity_ddm, "fair_ddm": fair_ddm,
-        "fair_fcfe": fair_fcfe, "diff_abs": diff_abs, "diff_pct": diff_pct,
-        "price": d["price"],
-    }
-
-
-# ============================================================================
-# AUSGABE
+# AUSGABE  (einheitlich 2 Nachkommastellen)
 # ============================================================================
 def W(label: str, value: str, indent: int = 4) -> str:
     return " " * indent + f"{label:<38} {value}"
@@ -1057,9 +984,9 @@ def _print_stichtag_kopf(d: dict):
             print(f"  TTM-Quartale   |  {', '.join(d['_ttm_quarters'])}")
     else:
         print(f"  Daten          |  {d['_fy_label']}  ({d['_fy_date']})")
-    # Neu: rf & ERP Quellenangabe immer ausgeben
-    print(f"  rf-Quelle      |  {d.get('_rf_quelle','?')}  -> {d['rf']*100:.4f}%")
-    print(f"  ERP-Quelle     |  {d.get('_erp_quelle','?')}  -> {d['erp']*100:.4f}%")
+    # rf & ERP Quellenangabe immer ausgeben (2 Nachkommastellen)
+    print(f"  rf-Quelle      |  {d.get('_rf_quelle','?')}  -> {d['rf']*100:.2f}%")
+    print(f"  ERP-Quelle     |  {d.get('_erp_quelle','?')}  -> {d['erp']*100:.2f}%")
 
 
 def print_result(d: dict, r: dict):
@@ -1067,7 +994,6 @@ def print_result(d: dict, r: dict):
     line = "-" * 68
     dev     = r["deviation"]
     abs_dev = r["fair_value"] - r["price"]
-    bewertung = "UNTERBEWERTET" if r["undervalued"] else "UEBERBEWERTET"
 
     print(sep)
     print(f"  DCF-Bewertung  |  {d['company']} ({d['ticker']})")
@@ -1082,84 +1008,81 @@ def print_result(d: dict, r: dict):
         print()
 
     print("\n  -- SCHRITT 1: ROHDATEN (Mio. $) ------------------------------")
-    print(W("Revenue (n)",         f"${d['revenue_fy']:>12,.2f}"))
-    print(W("Revenue (n-1)",       f"${d['revenue_py']:>12,.2f}"))
-    print(W("EBIT",                f"${d['ebit']:>12,.2f}"))
-    print(W("Interest Expense",    f"${d['interest_expense']:>12,.2f}"))
-    print(W("Income Tax Expense",  f"${d['tax_expense']:>12,.2f}"))
-    print(W("Income Before Tax",   f"${d['income_before_tax']:>12,.2f}"))
-    print(W("CapEx",               f"${d['capex']:>12,.2f}"))
-    print(W("D&A",                 f"${d['dna']:>12,.2f}"))
-    print(W("Delta Working Capital", f"${d['delta_wc']:>12,.2f}"))
-    print(W("BV Equity (n)",       f"${d['bv_equity_fy']:>12,.2f}"))
-    print(W("Total Debt (n)",      f"${d['total_debt_fy']:>12,.2f}"))
-    print(W("Cash (n)",            f"${d['cash_fy']:>12,.2f}"))
-    print(W("BV Equity (n-1)",     f"${d['bv_equity_py']:>12,.2f}"))
-    print(W("Total Debt (n-1)",    f"${d['total_debt_py']:>12,.2f}"))
-    print(W("Cash (n-1)",          f"${d['cash_py']:>12,.2f}"))
-    print(W("Market Cap",          f"${d['market_cap']:>12,.2f}"))
-    print(W("Aktienkurs",          f"${d['price']:>12,.2f}"))
-    print(W("Shares (Mio.)",       f"  {d['shares']:>12,.2f}"))
-    print(W("Beta",                f"  {d['beta']:>12.2f}"))
-    print(W("Risikofreier Zins",   f"  {d['rf']*100:>11.4f}%  [{d.get('_rf_quelle','')}]"))
-    print(W("ERP",                 f"  {d['erp']*100:>11.4f}%  [{d.get('_erp_quelle','')}]"))
+    print(W("Revenue (Periode)",   f"${d['revenue_fy']:>14,.2f}"))
+    print(W("Revenue Vorperiode",  f"${d['revenue_py']:>14,.2f}"))
+    print(W("EBIT",                f"${d['ebit']:>14,.2f}"))
+    print(W("Interest Expense",    f"${d['interest_expense']:>14,.2f}"))
+    print(W("Income Tax Expense",  f"${d['tax_expense']:>14,.2f}"))
+    print(W("Income Before Tax",   f"${d['income_before_tax']:>14,.2f}"))
+    print(W("CapEx",               f"${d['capex']:>14,.2f}"))
+    print(W("D&A",                 f"${d['dna']:>14,.2f}"))
+    print(W("Delta Working Capital", f"${d['delta_wc']:>14,.2f}"))
+    print(W("BV Equity",           f"${d['bv_equity_fy']:>14,.2f}"))
+    print(W("Total Debt",          f"${d['total_debt_fy']:>14,.2f}"))
+    print(W("Cash",                f"${d['cash_fy']:>14,.2f}"))
+    print(W("Market Cap",          f"${d['market_cap']:>14,.2f}"))
+    print(W("Aktienkurs",          f"${d['price']:>14,.2f}"))
+    print(W("Shares (Mio.)",       f"  {d['shares']:>14,.2f}"))
+    print(W("Beta",                f"  {d['beta']:>14.2f}"))
+    print(W("Risikofreier Zins",   f"  {d['rf']*100:>13.2f}%  [{d.get('_rf_quelle','')}]"))
+    print(W("ERP",                 f"  {d['erp']*100:>13.2f}%  [{d.get('_erp_quelle','')}]"))
 
     print("\n  -- SCHRITT 2: EIGENBERECHNUNGEN --------------------------------")
-    print(W("Steuersatz t",        f"  {r['t']*100:>10.2f}%"))
-    print(W("Invested Capital (t-1)", f"${r['ic_tm1']:>12,.2f}"))
-    print(W("After-Tax EBIT",      f"${r['at_ebit']:>12,.2f}"))
-    print(W("ROIC",                f"  {r['roic']*100:>10.2f}%"))
-    print(W("Netto-Reinvestition", f"${r['reinvest']:>12,.2f}"))
-    print(W("Reinvestitionsrate",  f"  {r['rr']*100:>10.2f}%"))
-    print(W("FCFF (Basisjahr)",    f"${r['fcff0']:>12,.2f}"))
-    print(W("Hist. Umsatzwachstum", f"  {r['g_hist']*100:>10.2f}%"))
-    print(W("g_fundamental (RRxROC)", f"  {r['g_fund']*100:>10.2f}%"))
-    print(W("g_anchor (fuer g_stable)", f"  {r['g_anchor']*100:>10.2f}%"))
-    print(W("Cost of Equity",      f"  {r['r_e']*100:>10.2f}%"))
-    print(W("ICR",                 f"  {r['icr']:>12.2f}"))
-    print(W("Synthetisches Rating", f"  {r['rating']:>12}"))
-    print(W("Default Spread",      f"  {r['spread']*100:>10.2f}%"))
-    print(W("Cost of Debt (at)",   f"  {r['r_d']*100:>10.2f}%"))
-    print(W("EK-Quote (w_e)",      f"  {r['w_e']*100:>10.2f}%"))
-    print(W("FK-Quote (w_d)",      f"  {r['w_d']*100:>10.2f}%"))
-    print(W("WACC",                f"  {r['wacc']*100:>10.2f}%"))
+    print(W("Steuersatz t",        f"  {r['t']*100:>12.2f}%"))
+    print(W("Invested Capital (t-1)", f"${r['ic_tm1']:>14,.2f}"))
+    print(W("After-Tax EBIT",      f"${r['at_ebit']:>14,.2f}"))
+    print(W("ROIC",                f"  {r['roic']*100:>12.2f}%"))
+    print(W("Netto-Reinvestition", f"${r['reinvest']:>14,.2f}"))
+    print(W("Reinvestitionsrate",  f"  {r['rr']*100:>12.2f}%"))
+    print(W("FCFF (Basisjahr)",    f"${r['fcff0']:>14,.2f}"))
+    print(W("Hist. Umsatzwachstum", f"  {r['g_hist']*100:>12.2f}%"))
+    print(W("g_fundamental (RRxROC)", f"  {r['g_fund']*100:>12.2f}%"))
+    print(W("g_anchor (fuer g_stable)", f"  {r['g_anchor']*100:>12.2f}%"))
+    print(W("Cost of Equity",      f"  {r['r_e']*100:>12.2f}%"))
+    print(W("ICR",                 f"  {r['icr']:>14,.2f}"))
+    print(W("Synthetisches Rating", f"  {r['rating']:>14}"))
+    print(W("Default Spread",      f"  {r['spread']*100:>12.2f}%"))
+    print(W("Cost of Debt (at)",   f"  {r['r_d']*100:>12.2f}%"))
+    print(W("EK-Quote (w_e)",      f"  {r['w_e']*100:>12.2f}%"))
+    print(W("FK-Quote (w_d)",      f"  {r['w_d']*100:>12.2f}%"))
+    print(W("WACC",                f"  {r['wacc']*100:>12.2f}%"))
     print()
-    print(W("g_stable",            f"  {r['g_stable']*100:>10.2f}%"))
-    print(W("ROC_stable",          f"  {r['roc_stable']*100:>10.2f}%"))
-    print(W("RR_stable",           f"  {r['rr_stable']*100:>10.2f}%"))
-    print(W("Cost of Equity_stable", f"  {r['r_e_stable']*100:>10.2f}%"))
-    print(W("FK-Quote_stable",     f"  {r['wd_stable_eff']*100:>10.2f}%  [{r['wd_quelle']}]"))
-    print(W("WACC_stable",         f"  {r['wacc_stable']*100:>10.2f}%"))
-    print(W("EBIT-Marge",          f"  {r['op_margin']*100:>10.2f}%"))
-    print(W("Nicht-op. Vermoegen", f"${r['non_op']:>12,.2f}"))
+    print(W("g_stable",            f"  {r['g_stable']*100:>12.2f}%"))
+    print(W("ROC_stable",          f"  {r['roc_stable']*100:>12.2f}%"))
+    print(W("RR_stable",           f"  {r['rr_stable']*100:>12.2f}%"))
+    print(W("Cost of Equity_stable", f"  {r['r_e_stable']*100:>12.2f}%"))
+    print(W("FK-Quote_stable",     f"  {r['wd_stable_eff']*100:>12.2f}%  [{r['wd_quelle']}]"))
+    print(W("WACC_stable",         f"  {r['wacc_stable']*100:>12.2f}%"))
+    print(W("EBIT-Marge",          f"  {r['op_margin']*100:>12.2f}%"))
+    print(W("Nicht-op. Vermoegen", f"${r['non_op']:>14,.2f}"))
 
     print("\n  -- SCHRITT 3: 10-JAHRES-PROJEKTION (Mio. $) -------------------")
-    print(f"  {'J':>2}  {'g_t':>7}  {'Revenue':>10}  {'EBIT':>10}  "
-          f"{'AT-EBIT':>10}  {'RR':>7}  {'FCFF':>10}  {'PV(FCFF)':>10}")
-    print("  " + "-" * 64)
+    print(f"  {'J':>2}  {'g_t':>7}  {'Revenue':>12}  {'EBIT':>12}  "
+          f"{'AT-EBIT':>12}  {'RR':>8}  {'FCFF':>12}  {'PV(FCFF)':>12}")
+    print("  " + "-" * 88)
     for row in r["rows"]:
         print(f"  {row['j']:>2}  {row['g_t']*100:>6.2f}%  "
-              f"{row['revenue']:>10,.2f}  {row['ebit_t']:>10,.2f}  "
-              f"{row['at_ebit_t']:>10,.2f}  {row['rr_t']*100:>6.2f}%  "
-              f"{row['fcff_t']:>10,.2f}  {row['pv']:>10,.2f}")
+              f"{row['revenue']:>12,.2f}  {row['ebit_t']:>12,.2f}  "
+              f"{row['at_ebit_t']:>12,.2f}  {row['rr_t']*100:>7.2f}%  "
+              f"{row['fcff_t']:>12,.2f}  {row['pv']:>12,.2f}")
     print()
-    print(W("Summe PV(FCFF) Jahre 1-10", f"${r['pv_fcff_sum']:>12,.2f} Mio."))
+    print(W("Summe PV(FCFF) Jahre 1-10", f"${r['pv_fcff_sum']:>14,.2f} Mio."))
 
     print("\n  -- SCHRITT 4: TERMINAL VALUE -----------------------------------")
-    print(W("FCFF Jahr 11",       f"${r['fcff_term']:>12,.2f}"))
-    print(W("Terminal Value",     f"${r['tv']:>12,.2f}"))
-    print(W("PV(Terminal Value)", f"${r['pv_tv']:>12,.2f}"))
-    print(W("TV-Anteil am EV",    f"  {r['tv_share']*100:>10.2f}%"))
+    print(W("FCFF Jahr 11",       f"${r['fcff_term']:>14,.2f}"))
+    print(W("Terminal Value",     f"${r['tv']:>14,.2f}"))
+    print(W("PV(Terminal Value)", f"${r['pv_tv']:>14,.2f}"))
+    print(W("TV-Anteil am EV",    f"  {r['tv_share']*100:>12.2f}%"))
 
     print("\n  -- SCHRITT 5: ENTERPRISE VALUE -> FAIRER AKTIENKURS -----------")
-    print(W("EV",                 f"${r['ev']:>12,.2f} Mio."))
-    print(W("+ Nicht-op. Vermoegen", f"${r['non_op']:>12,.2f} Mio."))
-    print(W("- Total Debt",       f"${d['total_debt_fy']:>12,.2f} Mio."))
-    print(W("= Equity Value",     f"${r['equity_value']:>12,.2f} Mio."))
-    print(W("/ Shares",           f"  {d['shares']:>12,.2f}"))
+    print(W("EV",                 f"${r['ev']:>14,.2f} Mio."))
+    print(W("+ Nicht-op. Vermoegen", f"${r['non_op']:>14,.2f} Mio."))
+    print(W("- Total Debt",       f"${d['total_debt_fy']:>14,.2f} Mio."))
+    print(W("= Equity Value",     f"${r['equity_value']:>14,.2f} Mio."))
+    print(W("/ Shares",           f"  {d['shares']:>14,.2f}"))
     print(line)
-    print(W("= Fairer Wert je Aktie", f"${r['fair_value']:>11,.2f}"))
-    print(W("  Marktpreis",       f"${r['price']:>11,.2f}  ({d['_kurs_datum']})"))
+    print(W("= Fairer Wert je Aktie", f"${r['fair_value']:>13,.2f}"))
+    print(W("  Marktpreis",       f"${r['price']:>13,.2f}  ({d['_kurs_datum']})"))
     print(line)
     print(W("  Bewertung",        f"  {'UNTERBEWERTET' if r['undervalued'] else 'UEBERBEWERTET'}"))
     print(W("  Abweichung",       f"  {dev*100:>+.2f}%  (${abs_dev:>+,.2f})"))
@@ -1185,77 +1108,62 @@ def print_result_fcfe(d: dict, r: dict):
     print()
 
     print("\n  -- SCHRITT 1: ROHDATEN (Mio. $) ------------------------------")
-    print(W("Net Income (n)",      f"${d['net_income_fy']:>12,.2f}"))
-    print(W("Net Income (n-1)",    f"${d['net_income_py']:>12,.2f}"))
-    print(W("BV Equity (n)",       f"${d['bv_equity_fy']:>12,.2f}"))
-    print(W("BV Equity (n-1)",     f"${d['bv_equity_py']:>12,.2f}"))
-    print(W("Dividends Paid",      f"${d['dividends_paid']:>12,.2f}"))
-    print(W("Aktienkurs",          f"${d['price']:>12,.2f}"))
-    print(W("Shares (Mio.)",       f"  {d['shares']:>12,.2f}"))
-    print(W("Beta",                f"  {d['beta']:>12.2f}"))
-    print(W("Risikofreier Zins",   f"  {d['rf']*100:>11.4f}%  [{d.get('_rf_quelle','')}]"))
-    print(W("ERP",                 f"  {d['erp']*100:>11.4f}%  [{d.get('_erp_quelle','')}]"))
+    print(W("Net Income",          f"${d['net_income_fy']:>14,.2f}"))
+    print(W("Net Income Vorperiode", f"${d['net_income_py']:>14,.2f}"))
+    print(W("BV Equity",           f"${d['bv_equity_fy']:>14,.2f}"))
+    print(W("BV Equity Vorperiode", f"${d['bv_equity_py']:>14,.2f}"))
+    print(W("Dividends Paid",      f"${d['dividends_paid']:>14,.2f}"))
+    print(W("Netto-Rueckkaeufe",   f"${d.get('buybacks_net', 0):>14,.2f}"))
+    print(W("Aktienkurs",          f"${d['price']:>14,.2f}"))
+    print(W("Shares (Mio.)",       f"  {d['shares']:>14,.2f}"))
+    print(W("Beta",                f"  {d['beta']:>14.2f}"))
+    print(W("Risikofreier Zins",   f"  {d['rf']*100:>13.2f}%  [{d.get('_rf_quelle','')}]"))
+    print(W("ERP",                 f"  {d['erp']*100:>13.2f}%  [{d.get('_erp_quelle','')}]"))
 
     print("\n  -- SCHRITT 2: EIGENBERECHNUNGEN --------------------------------")
-    print(W("ROE",                 f"  {r['roe']*100:>10.2f}%"))
-    print(W("Equity Reinvestment", f"${r['eq_reinvest']:>12,.2f}"))
-    print(W("Equity RR",           f"  {r['eq_rr']*100:>10.2f}%"))
-    print(W("FCFE (Basis)",        f"${r['fcfe0']:>12,.2f}"))
-    print(W("g_fundamental",       f"  {r['g_fund']*100:>10.2f}%"))
-    print(W("g_hist (NI)",         f"  {r['g_hist_ni']*100:>10.2f}%"))
-    print(W("Payout Ratio",        f"  {r['payout']*100:>10.2f}%"))
-    print(W("Cost of Equity r_E",  f"  {r['r_e']*100:>10.2f}%"))
+    print(W("ROE",                 f"  {r['roe']*100:>12.2f}%"))
+    print(W("Kapitalrueckfuehrung", f"${r['payout_cash']:>14,.2f}  (Div. + Rueckkaeufe)"))
+    print(W("Equity Reinvestment", f"${r['eq_reinvest']:>14,.2f}"))
+    print(W("  nachr.: Delta BV",  f"${r['eq_reinvest_bv']:>14,.2f}  (alte Approximation)"))
+    print(W("Equity RR",           f"  {r['eq_rr']*100:>12.2f}%"))
+    print(W("FCFE (Basis)",        f"${r['fcfe0']:>14,.2f}"))
+    print(W("g_fundamental",       f"  {r['g_fund']*100:>12.2f}%"))
+    print(W("g_hist (NI)",         f"  {r['g_hist_ni']*100:>12.2f}%"))
+    print(W("Payout Ratio (Div.)", f"  {r['payout']*100:>12.2f}%"))
+    print(W("Cost of Equity r_E",  f"  {r['r_e']*100:>12.2f}%"))
     print()
-    print(W("g_stable",            f"  {r['g_stable']*100:>10.2f}%"))
-    print(W("ROE_stable",          f"  {r['roe_stable']*100:>10.2f}%"))
-    print(W("Eq. RR_stable",       f"  {r['eq_rr_stable']*100:>10.2f}%"))
-    print(W("Cost of Equity_stable", f"  {r['r_e_stable']*100:>10.2f}%"))
+    print(W("g_stable",            f"  {r['g_stable']*100:>12.2f}%"))
+    print(W("ROE_stable",          f"  {r['roe_stable']*100:>12.2f}%"))
+    print(W("Eq. RR_stable",       f"  {r['eq_rr_stable']*100:>12.2f}%"))
+    print(W("Cost of Equity_stable", f"  {r['r_e_stable']*100:>12.2f}%"))
 
     print("\n  -- SCHRITT 3: 10-JAHRES-PROJEKTION (Mio. $) -------------------")
-    print(f"  {'J':>2}  {'g_t':>7}  {'Net Income':>12}  {'Eq.RR':>7}  "
-          f"{'FCFE':>12}  {'PV(FCFE)':>12}")
-    print("  " + "-" * 58)
+    print(f"  {'J':>2}  {'g_t':>7}  {'Net Income':>14}  {'Eq.RR':>8}  "
+          f"{'FCFE':>14}  {'PV(FCFE)':>14}")
+    print("  " + "-" * 68)
     for row in r["rows"]:
         print(f"  {row['j']:>2}  {row['g_t']*100:>6.2f}%  "
-              f"{row['net_income']:>12,.2f}  {row['rr_t']*100:>6.2f}%  "
-              f"{row['fcfe_t']:>12,.2f}  {row['pv']:>12,.2f}")
+              f"{row['net_income']:>14,.2f}  {row['rr_t']*100:>7.2f}%  "
+              f"{row['fcfe_t']:>14,.2f}  {row['pv']:>14,.2f}")
     print()
-    print(W("Summe PV(FCFE) Jahre 1-10", f"${r['pv_fcfe_sum']:>12,.2f} Mio."))
+    print(W("Summe PV(FCFE) Jahre 1-10", f"${r['pv_fcfe_sum']:>14,.2f} Mio."))
 
     print("\n  -- SCHRITT 4: TERMINAL VALUE -----------------------------------")
-    print(W("FCFE Jahr 11",       f"${r['fcfe_term']:>12,.2f}"))
-    print(W("Terminal Value",     f"${r['tv']:>12,.2f}"))
-    print(W("PV(Terminal Value)", f"${r['pv_tv']:>12,.2f}"))
-    print(W("TV-Anteil",          f"  {r['tv_share']*100:>10.2f}%"))
+    print(W("FCFE Jahr 11",       f"${r['fcfe_term']:>14,.2f}"))
+    print(W("Terminal Value",     f"${r['tv']:>14,.2f}"))
+    print(W("PV(Terminal Value)", f"${r['pv_tv']:>14,.2f}"))
+    print(W("TV-Anteil",          f"  {r['tv_share']*100:>12.2f}%"))
 
     print("\n  -- SCHRITT 5: EQUITY VALUE -> FAIRER AKTIENKURS ---------------")
-    print(W("= Equity Value",     f"${r['equity_value']:>12,.2f} Mio."))
-    print(W("/ Shares",           f"  {d['shares']:>12,.2f}"))
+    print(W("= Equity Value",     f"${r['equity_value']:>14,.2f} Mio."))
+    print(W("/ Shares",           f"  {d['shares']:>14,.2f}"))
     print(line)
-    print(W("= Fairer Wert je Aktie", f"${r['fair_value']:>11,.2f}"))
-    print(W("  Marktpreis",       f"${r['price']:>11,.2f}  ({d['_kurs_datum']})"))
+    print(W("= Fairer Wert je Aktie", f"${r['fair_value']:>13,.2f}"))
+    print(W("  Marktpreis",       f"${r['price']:>13,.2f}  ({d['_kurs_datum']})"))
     print(line)
     print(W("  Bewertung",        f"  {'UNTERBEWERTET' if r['undervalued'] else 'UEBERBEWERTET'}"))
     print(W("  Abweichung",       f"  {dev*100:>+.2f}%  (${abs_dev:>+,.2f})"))
     print(W("  Empfehlung",       f"  {_empfehlung(dev)}"))
-
-    # --- PLAUSIBILISIERUNG: DIVIDEND DISCOUNT MODEL (vgl. Kap. 8.6) ---
-    ddm = ddm_plausibilisierung(d, r)
-    print("\n  -- PLAUSIBILISIERUNG: DIVIDEND DISCOUNT MODEL ----------------")
-    if not ddm["valid"]:
-        print(W("DDM", "  nicht anwendbar (Cost of Equity <= g_stable"
-                       " oder keine Dividende)"))
-    else:
-        print(W("Dividends Paid (Basisjahr)", f"${ddm['div0']:>12,.2f}"))
-        print(W("Dividende Jahr 1 (x(1+g))",  f"${ddm['div1']:>12,.2f}"))
-        print(W("/ (CoE - g_stable)",
-                f"  {ddm['r_e']*100:.2f}% - {ddm['g_stable']*100:.2f}%"
-                f" = {ddm['spread']*100:.2f}%"))
-        print(W("= Equity Value (DDM)",        f"${ddm['equity_ddm']:>12,.2f} Mio."))
-        print(W("/ Shares",                    f"  {d['shares']:>12,.2f}"))
-        print(line)
-        print(W("= Fairer Wert je Aktie (DDM)", f"${ddm['fair_ddm']:>11,.2f}"))
-        print(W("  Fairer Wert (FCFE)",         f"${ddm['fair_fcfe']:>11,.2f}"))
     print(sep)
 
 
