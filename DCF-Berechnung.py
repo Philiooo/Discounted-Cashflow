@@ -797,7 +797,7 @@ def run_dcf(d: dict) -> dict:
     rows        = []
 
     for j in range(1, n + 1):
-        g_t        = g_hist * (n - j) / n + g_stable * j / n
+        g_t        = g_anchor * (n - j) / n + g_stable * j / n
         revenue    = revenue * (1 + g_t)
         ebit_t     = revenue * op_margin
         at_ebit_t  = ebit_t * (1 - t)
